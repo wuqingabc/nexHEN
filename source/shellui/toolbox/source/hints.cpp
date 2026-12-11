@@ -157,15 +157,15 @@ void spawn_hint_strip(MonoObject *page) {
                              mono_string_new(Root_Domain, kHintName)))
       return;
 
-  static const HintItem left[] = {{kGuideEnter, "Select"},
-                                  {kGuideBack, "Back"},
-                                  {kGuideTriangle, "Refresh"}};
+  static const HintItem left[] = {{kGuideEnter, "选择 Select"},
+                                  {kGuideBack, "返回 Back"},
+                                  {kGuideTriangle, "刷新 Refresh"}};
 
-  static const HintItem right[] = {{kGuideL1, "Move Up"},
-                                   {kGuideR1, "Move Down"}};
+  static const HintItem right[] = {{kGuideL1, "上移 Move Up"},
+                                   {kGuideR1, "下移 Move Down"}};
 
-  static const HintItem confirm[] = {{kGuideEnter, "Confirm"},
-                                     {kGuideBack, "Back"}};
+  static const HintItem confirm[] = {{kGuideEnter, "确认 Confirm"},
+                                     {kGuideBack, "返回 Back"}};
 
   const bool sorting = open_page == kFolderSortKey;
   size_t count = sorting             ? ARRAY_COUNT(confirm)
@@ -174,10 +174,10 @@ void spawn_hint_strip(MonoObject *page) {
 
   build_hint_guide(root, kHintName, sorting ? confirm : left, count, kHintLeft);
 
-  static const HintItem tabs[] = {{kGuideL1, "Previous File"},
-                                  {kGuideR1, "Next File"}};
+  static const HintItem tabs[] = {{kGuideL1, "上一文件 Previous File"},
+                                  {kGuideR1, "下一文件 Next File"}};
 
-  static const HintItem removal[] = {{kGuideSquare, "Remove"}};
+  static const HintItem removal[] = {{kGuideSquare, "移除 Remove"}};
 
   const HintItem *shoulder = nullptr;
   size_t shoulder_count = ARRAY_COUNT(right);
