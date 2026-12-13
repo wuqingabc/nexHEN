@@ -128,6 +128,7 @@ constexpr Entry kTranslations[] = {
     {"Choose which stats come first", "选择哪些数据排在前面"},
     {"Frame Time", "帧时间"},
     {"How long each frame takes, in milliseconds", "每帧耗时，单位毫秒"},
+    {"Frame rate of the running game", "运行中游戏的帧率"},
     {"Lowest FPS", "最低 FPS"},
     {"The lowest frame rate since the game opened", "游戏打开以来的最低帧率"},
     {"Average FPS", "平均 FPS"},
@@ -209,6 +210,7 @@ constexpr Entry kTranslations[] = {
     {"Update Source", "更新来源"},
     {"Where the date and time come from", "日期和时间的来源"},
     {"Network (time1.google.com)", "网络（time1.google.com）"},
+    {"Fake Date (2025/01/01)", "假日期 (2025/01/01)"},
     {"Update at Startup", "开机时更新"},
     {"Sets the clock every time nexHEN loads", "每次 nexHEN 加载时设置时钟"},
 
