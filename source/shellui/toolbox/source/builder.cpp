@@ -25,6 +25,7 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "funcs.h"
 #include "helpers.h"
+#include "i18n.h"
 #include "toolbox_internal.h"
 
 namespace {
@@ -138,10 +139,10 @@ XMLElement *add_row(XMLDocument &doc, XMLElement *list, const char *tag,
   XMLElement *row = doc.NewElement(tag);
 
   row->SetAttribute("id", id.c_str());
-  row->SetAttribute("title", title.c_str());
+  row->SetAttribute("title", tr(title.c_str()));
 
   if (!second_title.empty())
-    row->SetAttribute("second_title", second_title.c_str());
+    row->SetAttribute("second_title", tr(second_title.c_str()));
 
   if (icon)
     set_icon(row, icon);
@@ -172,7 +173,7 @@ XMLElement *begin_settings_doc(XMLDocument &doc, const char *id,
   XMLElement *list = doc.NewElement("setting_list");
 
   list->SetAttribute("id", id);
-  list->SetAttribute("title", title.c_str());
+  list->SetAttribute("title", tr(title.c_str()));
   root->InsertEndChild(list);
 
   return list;
@@ -195,8 +196,7 @@ std::string print_settings_doc(XMLDocument &doc) {
 
 void append_footer(XMLDocument &doc, XMLElement *list) {
   static constexpr const char *hints[][2] = {
-      {"enter", "选择 Select"}, {"back", "返回 Back"},
-      {"triangle", "刷新 Refresh"}};
+      {"enter", "Select"}, {"back", "Back"}, {"triangle", "Refresh"}};
 
   XMLElement *footer = doc.NewElement("footer");
 
@@ -206,7 +206,7 @@ void append_footer(XMLDocument &doc, XMLElement *list) {
     XMLElement *entry = doc.NewElement("footer_item");
 
     entry->SetAttribute("id", hint[0]);
-    entry->SetAttribute("title", hint[1]);
+    entry->SetAttribute("title", tr(hint[1]));
     footer->InsertEndChild(entry);
   }
 

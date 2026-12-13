@@ -25,6 +25,7 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "funcs.h"
 #include "helpers.h"
+#include "i18n.h"
 #include "toolbox_internal.h"
 
 #ifdef __PROSPERO__
@@ -106,9 +107,9 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
     const std::string id = row_id(
         automatic ? kAutoPayloadPrefix : kPayloadPrefix, file.name, count);
     std::string second_title =
-        automatic       ? "Load this payload whenever " NAME_SYM " starts"
-        : file.autoload ? "Loads automatically with " NAME_SYM
-                        : "Start or stop this payload";
+        automatic       ? tr("Load this payload whenever " NAME_SYM " starts")
+        : file.autoload ? tr("Loads automatically with " NAME_SYM)
+                        : tr("Start or stop this payload");
     const std::string folder = parent_dir(file.path);
 
     if (folder != display_dir(PAYLOAD_DIR))
@@ -138,11 +139,13 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
   if (!count)
     add_label(doc, list,
               automatic ? "id_no_auto_payloads_label" : "id_no_payloads_label",
-              !known ? std::string("Payload list loading; reopen Toolbox")
+              !known ? std::string(tr("Payload list loading; reopen Toolbox"))
               : manager
-                  ? "No payloads found in " + display_dir(PAYLOAD_MANAGER_DIR)
-                  : "No payloads found in " + display_dir(PAYLOAD_DIR) +
-                        ", /data/payloads or payloads on a drive");
+                  ? std::string(tr("No payloads found in ")) +
+                        display_dir(PAYLOAD_MANAGER_DIR)
+                  : std::string(tr("No payloads found in ")) +
+                        display_dir(PAYLOAD_DIR) +
+                        tr(", /data/payloads or payloads on a drive"));
 }
 
 #ifdef __ORBIS__

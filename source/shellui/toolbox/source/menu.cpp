@@ -26,6 +26,7 @@ along with this program; see the file COPYING. If not, see
 #include "folders.h"
 #include "funcs.h"
 #include "helpers.h"
+#include "i18n.h"
 #include "shellui_hooks.h"
 #include "toolbox_internal.h"
 
@@ -89,9 +90,10 @@ std::string fan_reset_text() {
 #endif
 
   if (stock >= FAN_TARGET_MIN && stock <= FAN_TARGET_MAX)
-    return "Back to the stock " + std::to_string(stock) + " °C";
+    return std::string(tr("Back to the stock ")) + std::to_string(stock) +
+           " °C";
 
-  return "The stock target is not known yet";
+  return tr("The stock target is not known yet");
 }
 
 std::string item_detail(const ToolboxItem &item) {
@@ -105,7 +107,7 @@ std::string item_detail(const ToolboxItem &item) {
     return text;
 
   if (is_toolbox_placeholder(item.id))
-    return std::string("Placeholder - ") + item.detail;
+    return std::string(tr("Placeholder - ")) + tr(item.detail);
 #endif
 
   return item.detail;
@@ -115,7 +117,7 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page);
 
 static void set_confirm(XMLElement *element, const char *text) {
   element->SetAttribute("confirm", text);
-  element->SetAttribute("confirm_phrase", kConfirmPhrase);
+  element->SetAttribute("confirm_phrase", tr_confirm_phrase().c_str());
 }
 
 void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
@@ -143,8 +145,8 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
 
 #ifdef __PROSPERO__
   if (gated) {
-    element->SetAttribute("confirm", kDebugNoticeText);
-    element->SetAttribute("confirm_phrase", "OK");
+    element->SetAttribute("confirm", tr(kDebugNoticeText));
+    element->SetAttribute("confirm_phrase", tr("OK"));
   }
 #endif
 
@@ -152,11 +154,11 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
     element->SetAttribute("initial_focus_to", "id_config_services_elfldr");
 
   if (!strcmp(item.id, "id_button_update_toolbox"))
-    set_confirm(element, update_confirm_text);
+    set_confirm(element, tr(update_confirm_text));
 
   if (!strcmp(item.id, "id_dl_all_cheats"))
-    set_confirm(element, "Download every cheat? This can take a while, and "
-                         "it keeps going in the background.");
+    set_confirm(element, tr("Download every cheat? This can take a while, and "
+                            "it keeps going in the background."));
 
   if (!strcmp(item.type, "list_item"))
     element->SetAttribute("value", list_value++);

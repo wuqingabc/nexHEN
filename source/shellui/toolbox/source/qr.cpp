@@ -25,6 +25,7 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "funcs.h"
 #include "helpers.h"
+#include "i18n.h"
 #include "nav_patch.h"
 #include "overlay.h"
 #include "shellui_hooks.h"
@@ -112,12 +113,13 @@ bool create_qr_row(MonoObject *element, const std::string &id) {
     MonoObject *font = create_ui_font((int)kTitleSize, 0, 0);
 #ifdef __ORBIS__
     MonoRoot title(create_label(title_id.c_str(), center - kTitleWidth / 2,
-                                kTitleY, qr_codes[i].title, font, 1, 0, 1.0f,
+                                kTitleY, tr(qr_codes[i].title), font, 1, 0,
+                                1.0f,
                                 1.0f, 1.0f, 1.0f));
 #endif
 #ifdef __PROSPERO__
     MonoRoot title(create_label_ui3(title_id.c_str(), center - kTitleWidth / 2,
-                                    kTitleY, qr_codes[i].title, font, 1.0f,
+                                    kTitleY, tr(qr_codes[i].title), font, 1.0f,
                                     1.0f, 1.0f, 1.0f));
 #endif
 

@@ -22,6 +22,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "defs.h"
 #include "hbc.h"
+#include "i18n.h"
 #include "nav_patch.h"
 #include "utilities.h"
 
@@ -925,7 +926,7 @@ bool patch_hbc_quick_entry(const BufferView &hbc, size_t file_length) {
   want(kQeControlId);
 
   for (const QeItem &item : kQeItems) {
-    want(item.label);
+    want(tr(item.label.data()));
     want(item.link);
     want(item.icon);
   }
@@ -1066,7 +1067,7 @@ bool patch_hbc_quick_entry(const BufferView &hbc, size_t file_length) {
     qe_op(builder, {kOpCall3, r_aux, r_bind, r_open, r_linking, r_tmp});
     qe_put(builder, r_object, r_aux, press_prop);
 
-    qe_load(builder, r_tmp, id_of(item.label));
+    qe_load(builder, r_tmp, id_of(tr(item.label.data())));
     qe_put(builder, r_object, r_tmp, label_prop);
 
     qe_op(builder, {kOpNewObject, r_aux});

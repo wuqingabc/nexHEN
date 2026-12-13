@@ -23,6 +23,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "defs.h"
 #include "funcs.h"
+#include "i18n.h"
 #include "toolbox_internal.h"
 
 namespace {
@@ -70,9 +71,9 @@ void append_about_page(XMLDocument &doc, XMLElement *list, const char *page) {
   std::vector<std::string> lines;
 
   if (!strcmp(page, "id_credits")) {
-    lines.push_back(std::string("Thanks for choosing " NAME_SYM " ") +
-                    version_name + " (build " + build_number +
-                    "), open-source by ItsJokerZz.");
+    lines.push_back(std::string(tr("Thanks for choosing ")) + NAME_SYM " " +
+                    version_name + tr(" (build ") + build_number +
+                    tr("), open-source by ") + "ItsJokerZz.");
   } else if (!strcmp(page, "id_about_credits")) {
     lines.assign(std::begin(credit_lines), std::end(credit_lines));
   } else if (!strcmp(page, "id_about_testers")) {
@@ -97,15 +98,15 @@ void append_qr_text(XMLDocument &doc, XMLElement *list, const char *page) {
   constexpr size_t reserved = 4;
 #endif
 
-  static const char *const lines[] = {
-      "Consider a small donation @ https://www.github.com/sponsors/ItsJokerZz "
-      "<3",
-      "Found a bug? Please report it @ "
-      "https://github.com/ItsJokerZz/nexHEN/issues",
-      "Feel free to hang out in the community Discord @ "
-      "https://discord.gg/RjG4Whf",
-      "This is not a support focused server, so please report issues on the "
-      "GitHub Repository."};
+  const std::string lines[] = {
+      std::string(tr("Consider a small donation @ ")) +
+          "https://www.github.com/sponsors/ItsJokerZz <3",
+      std::string(tr("Found a bug? Please report it @ ")) +
+          "https://github.com/ItsJokerZz/nexHEN/issues",
+      std::string(tr("Feel free to hang out in the community Discord @ ")) +
+          "https://discord.gg/RjG4Whf",
+      tr("This is not a support focused server, so please report issues on the "
+         "GitHub Repository.")};
 
   list->SetAttribute("style", "center");
 

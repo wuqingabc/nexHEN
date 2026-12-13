@@ -24,6 +24,7 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "funcs.h"
 #include "helpers.h"
+#include "i18n.h"
 #include "shellui_hooks.h"
 #include "toolbox_internal.h"
 
@@ -47,7 +48,7 @@ bool toolbox_slider_text(const std::string &id, std::string &text) {
   unsigned value = shellui_integer_value(index);
 
   if (index == SHELLUI_FAN_INDEX && value < FAN_TARGET_MIN) {
-    text = std::string(detail) + " - reading the stock target";
+    text = std::string(tr(detail)) + tr(" - reading the stock target");
     return true;
   }
 

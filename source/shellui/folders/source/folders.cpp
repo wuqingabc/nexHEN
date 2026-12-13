@@ -28,6 +28,7 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "folders.h"
 #include "funcs.h"
+#include "i18n.h"
 #include "nav_patch.h"
 #include "process.h"
 #include "shellui_hooks.h"
@@ -106,7 +107,7 @@ int keyboard_settle = 0;
 int keyboard_retries = 0;
 std::chrono::steady_clock::time_point keyboard_opened;
 std::string keyboard_text;
-std::string keyboard_title = "Rename Folder";
+std::string keyboard_title = tr("Rename Folder");
 bool keyboard_search = false;
 std::mutex search_lock;
 std::string search_initial;
@@ -916,16 +917,18 @@ std::vector<FolderOption> folder_options(const std::string &title) {
   if (current >= 0) {
     hen_log(INFO, "[Folders] Options for %s: it is in %s, offering Remove",
             title.c_str(), folders[current].name.c_str());
-    options.push_back({"MENU_ID_FOLDER_REMOVE",
-                       "★ Remove from " + folders[current].name,
-                       prefix + "Remove" + suffix});
+    options.push_back(
+        {"MENU_ID_FOLDER_REMOVE",
+         "★ " + std::string(tr("Remove from ")) + folders[current].name,
+         prefix + "Remove" + suffix});
     return options;
   }
 
   hen_log(INFO, "[Folders] Options for %s: in no folder, offering Add (%s)",
           title.c_str(), describe_folders(folders).c_str());
-  options.push_back(
-      {"MENU_ID_FOLDER_PICK", "★ Add to Folder", prefix + "Pick" + suffix});
+  options.push_back({"MENU_ID_FOLDER_PICK",
+                     "★ " + std::string(tr("Add to Folder")),
+                     prefix + "Pick" + suffix});
 
   return options;
 }
@@ -991,7 +994,7 @@ FolderUri handle_folder_uri(const std::string &uri) {
     keyboard_request = true;
     keyboard_retries = 0;
     keyboard_delay = 0;
-    keyboard_title = "Rename Folder";
+    keyboard_title = tr("Rename Folder");
     keyboard_search = false;
 
     return FolderUri::OpenRename;
@@ -1134,6 +1137,11 @@ static std::string title_versions_data() {
          ";\n";
 }
 
+static std::string i18n_data() {
+  return std::string(kScriptGlobal) + ".__nexhenI18n = " + i18n_table_json() +
+         ";\n";
+}
+
 std::string home_folders_data(unsigned *version) {
   std::lock_guard<std::mutex> guard(folders_lock);
   std::vector<Folder> folders = load_folders();
@@ -1149,7 +1157,7 @@ std::string home_folders_data(unsigned *version) {
          folders_json(folders, true).dump(-1, ' ', true) + ";\n" +
          std::string(kScriptGlobal) +
          ".__nexhenFoldersVersion = " + std::to_string(folders_version) +
-         ";\n" + home_running_data() + title_versions_data();
+         ";\n" + home_running_data() + title_versions_data() + i18n_data();
 }
 
 std::string home_folders_update(unsigned instance, unsigned seen,
@@ -1289,7 +1297,7 @@ void pick_new_folder() {
   keyboard_request = true;
   keyboard_retries = 0;
   keyboard_delay = kNewFolderKeyboardFrames;
-  keyboard_title = "Folder Name";
+  keyboard_title = tr("Folder Name");
   keyboard_search = false;
 
   close_pages = 1;
@@ -1305,7 +1313,7 @@ void request_search_keyboard(const std::string &current) {
     search_state = -1;
   }
 
-  keyboard_title = "Search";
+  keyboard_title = tr("Search");
   keyboard_search = true;
   keyboard_retries = 0;
   keyboard_delay = 0;
