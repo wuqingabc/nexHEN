@@ -41,6 +41,13 @@ MULTI_MACROS = {
     "SHARE_BUTTON": ("Share", "Create"),
 }
 
+# 有意不翻译的串(专有名词/技术缩写,中文界面也保持英文,tr() 回退英文即正确)。
+# 上游新增同类专有名词时,若确认无需翻译,在此追加以免误报。
+IGNORE = {
+    "etaHEN", "GoldHEN", "OnionHEN",   # HEN 名称(专有名词)
+    "FPS", "CPU", "SoC",               # 技术缩写/单元标签
+}
+
 
 def read(path):
     with open(path, encoding="utf-8") as f:
@@ -305,7 +312,7 @@ def main():
             for v in variants:
                 add(v, f"{os.path.basename(TOOLBOX_H)}:{line}")
 
-    gaps = sorted(m for m in used if m not in table)
+    gaps = sorted(m for m in used if m not in table and m not in IGNORE)
     stale_keys = sorted(k for k in table if k not in used)
 
     if gaps:
