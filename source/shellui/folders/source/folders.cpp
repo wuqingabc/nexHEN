@@ -30,6 +30,7 @@ along with this program; see the file COPYING. If not, see
 #include "folders.h"
 #include "funcs.h"
 #include "helpers.h"
+#include "i18n.h"
 #include "nav_patch.h"
 #include "process.h"
 #include "shellui_hooks.h"
@@ -522,16 +523,18 @@ std::vector<FolderOption> folder_options(const std::string &title) {
   if (current >= 0) {
     hen_log(DEBUG, "[Folders] Options for %s: it is in %s, offering Remove",
             title.c_str(), folders[current].name.c_str());
-    options.push_back({"MENU_ID_FOLDER_REMOVE",
-                       "★ Remove from " + folders[current].name,
-                       prefix + "Remove" + suffix});
+    options.push_back(
+        {"MENU_ID_FOLDER_REMOVE",
+         "★ " + std::string(tr("Remove from ")) + folders[current].name,
+         prefix + "Remove" + suffix});
     return options;
   }
 
   hen_log(DEBUG, "[Folders] Options for %s: in no folder, offering Add (%s)",
           title.c_str(), describe_folders(folders).c_str());
-  options.push_back(
-      {"MENU_ID_FOLDER_PICK", "★ Add to Folder", prefix + "Pick" + suffix});
+  options.push_back({"MENU_ID_FOLDER_PICK",
+                     "★ " + std::string(tr("Add to Folder")),
+                     prefix + "Pick" + suffix});
 
   return options;
 }
@@ -592,7 +595,7 @@ FolderUri handle_folder_uri(const std::string &uri) {
     }
 
     new_folder_title.clear();
-    request_keyboard("Rename Folder", folders[index].name, kMaxNameBytes, 0,
+    request_keyboard(tr("Rename Folder"), folders[index].name, kMaxNameBytes, 0,
                      true, [index](bool accepted, const std::string &text) {
                        if (accepted)
                          rename_folder(index, text);
@@ -748,6 +751,11 @@ std::string title_versions_data(bool fresh) {
          ";\n";
 }
 
+static std::string i18n_data() {
+  return std::string(kScriptGlobal) + ".__nexhenI18n = " + i18n_table_json() +
+         ";\n";
+}
+
 std::string home_folders_data(unsigned *version) {
   std::lock_guard<std::mutex> guard(folders_lock);
 
@@ -766,7 +774,7 @@ std::string home_folders_data(unsigned *version) {
          folders_json(folders, true).dump(-1, ' ', true) + ";\n" +
          std::string(kScriptGlobal) +
          ".__nexhenFoldersVersion = " + std::to_string(folders_version) +
-         ";\n" + home_running_data() + title_versions_data(false);
+         ";\n" + home_running_data() + title_versions_data(false) + i18n_data();
 }
 
 std::string home_folders_update(unsigned instance, unsigned seen,
@@ -932,7 +940,7 @@ void pick_new_folder() {
           title.c_str());
 
   new_folder_title = title;
-  request_keyboard("Folder Name", next_name(load_folders()), kMaxNameBytes,
+  request_keyboard(tr("Folder Name"), next_name(load_folders()), kMaxNameBytes,
                    kNewFolderKeyboardFrames, true,
                    [](bool accepted, const std::string &text) {
                      create_new_folder(accepted ? text : "");
@@ -951,7 +959,7 @@ void request_search_keyboard(const std::string &current) {
     search_state = -1;
   }
 
-  request_keyboard("Search", current, kMaxNameBytes, 0, false,
+  request_keyboard(tr("Search"), current, kMaxNameBytes, 0, false,
                    [](bool accepted, const std::string &text) {
                      finish_search(text, accepted);
                    });

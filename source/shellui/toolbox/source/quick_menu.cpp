@@ -25,6 +25,7 @@ along with this program; see the file COPYING. If not, see
 #include "funcs.h"
 #include "helpers.h"
 #include "hooks_internal.h"
+#include "i18n.h"
 #include "shellui_hooks.h"
 #include "ui.h"
 #include "utilities.h"
@@ -83,7 +84,7 @@ static MonoString *quick_menu_text_detour(MonoString *prefix, MonoString *id) {
 
     for (const auto &entry : quickmenu_entries)
       if (name == entry.id)
-        return mono_string_new(Root_Domain, entry.title);
+        return mono_string_new(Root_Domain, tr(entry.title));
   }
 
   return original<MonoString *(*)(MonoString *, MonoString *)>(

@@ -18,6 +18,18 @@ along with this program; see the file COPYING. If not, see
 
 (function (g) {
   var NX = g.__nexhen;
+  var I18N = g.__nexhenI18n || null;
+  var I18N_T = I18N && typeof I18N.t === "object" ? I18N.t : null;
+
+  function tr(text) {
+    if (!text || !I18N_T)
+      return text;
+
+    var hit = I18N_T[text];
+
+    return typeof hit === "string" ? hit : text;
+  }
+
   var ACCESSOR_MODULE = 556;
   var CONCEPT_MODULE = 553;
   var HUB_CONTEXT_MODULE = 71;
@@ -272,7 +284,7 @@ along with this program; see the file COPYING. If not, see
     if (!link)
       return null;
 
-    var out = relabeled(props, "Open");
+    var out = relabeled(props, tr("Open"));
 
     out.actionData = NX.copy(props.actionData);
     out.actionData.params = NX.copy(props.actionData.params);
@@ -865,7 +877,7 @@ along with this program; see the file COPYING. If not, see
                     testID: "nexhen-search-icon",
                     name: "nexhenSearchIcon",
                     accessibilitySpeakable: true,
-                    accessibilityLabel: "Search",
+                    accessibilityLabel: tr("Search"),
                     legacy: false
                   }));
   }
@@ -959,8 +971,8 @@ along with this program; see the file COPYING. If not, see
   }
 
   var FOLDER_SORT = {
-    label: "Folder Default",
-    accessibilityLabel: "Folder Default",
+    label: tr("Folder Default"),
+    accessibilityLabel: tr("Folder Default"),
     enabled: true,
     value: {fieldName: "nexhenFolder", direction: "folder"}
   };
@@ -1415,7 +1427,8 @@ along with this program; see the file COPYING. If not, see
           once("play|" + playTitle, "play button for " + playTitle);
 
           if (playTitle === g.__nexhenRunningTitle) {
-            var label = g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+            var label =
+                tr(g.__nexhenRunningMedia ? "Close Media" : "Close Game");
             var relabeledArgs = Array.prototype.slice.call(arguments);
 
             relabeledArgs[1] = relabeled(props, label);
@@ -1565,7 +1578,7 @@ along with this program; see the file COPYING. If not, see
       if ((PLAY_LABELS[text] || PLAY_KEYS[key]) &&
           (space === "game" || space === "media")) {
         if (selectionIsRunning(g.__nexhenRunningTitle))
-          return g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+          return tr(g.__nexhenRunningMedia ? "Close Media" : "Close Game");
       }
 
       if (active && TITLE_LABELS.indexOf(key) !== -1)

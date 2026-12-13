@@ -24,6 +24,7 @@ along with this program; see the file COPYING. If not, see
 #include "defs.h"
 #include "funcs.h"
 #include "helpers.h"
+#include "i18n.h"
 #include "shellui_hooks.h"
 #include "toolbox_internal.h"
 
@@ -112,7 +113,7 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
 
   if (files.size() > 1)
     add_label(doc, list, "id_cheats_tab",
-              files[tab] + "  \xC2\xB7  " + std::to_string(tab + 1) + " of " +
+              files[tab] + "  \xC2\xB7  " + std::to_string(tab + 1) + tr(" of ") +
                   std::to_string(files.size()),
               true);
 
@@ -160,8 +161,8 @@ bool step_cheat_tab(int direction) {
 std::string cheat_page_title() {
   std::string tid = running_title_id();
 
-  return tid.empty() ? std::string(NAME_SYM " Cheats & Patches")
-                     : NAME_SYM " Cheats & Patches - " + tid;
+  return tid.empty() ? std::string(NAME_SYM) + tr(" Cheats & Patches")
+                     : std::string(NAME_SYM) + tr(" Cheats & Patches - ") + tid;
 }
 
 #ifdef __ORBIS__
