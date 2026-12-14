@@ -257,6 +257,8 @@ constexpr Entry kTranslations[] = {
     {"The console's own debug settings", "主机自带的调试设置"},
     {"Update " NAME_SYM, "更新" NAME_SYM},
     {"Checks for and installs updates", "检查并安装更新"},
+    {"Install Ludora", "安装鲁哆啦"},
+    {"Download and install Ludora", "下载并安装鲁哆啦"},
 
     // About.
     {"About", "关于"},

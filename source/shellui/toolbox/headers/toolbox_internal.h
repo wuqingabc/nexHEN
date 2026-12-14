@@ -323,6 +323,10 @@ inline constexpr ToolboxItem toolbox_items[] = {
      "The console's own debug settings", "wrench"},
     {"", "id_button_update_toolbox", "Update " NAME_SYM, "button",
      "Checks for and installs updates", "update"},
+#ifdef __ORBIS__
+    {"", "id_install_ludora", "Install Ludora", "button",
+     "Download and install Ludora", nullptr},
+#endif
     {"", "id_credits", "About", "setting_list", "Version, credits and support",
      "about"},
     {"id_credits", "id_about_credits", "Credits", "setting_list",

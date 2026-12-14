@@ -87,6 +87,9 @@ int toolbox_command(const std::string &id) {
   if (id == "id_button_update_toolbox")
     return ACTION | ACTION_UPDATE << kToolboxShift;
 
+  if (id == "id_install_ludora")
+    return ACTION | ACTION_LUDORA_INSTALL << kToolboxShift;
+
   if (id == "id_datetime_update")
     return ACTION | ACTION_SYNC_CLOCK << kToolboxShift;
 

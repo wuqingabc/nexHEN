@@ -415,6 +415,8 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
       close_folder_pages(editing ? 1 : 2);
   } else if (id == "id_button_update_toolbox") {
     ipc_send(ACTION, {(int32_t)ACTION_UPDATE});
+  } else if (id == "id_install_ludora") {
+    ipc_send(ACTION, {(int32_t)ACTION_LUDORA_INSTALL});
   } else if (id == "id_datetime_update") {
     ipc_send(ACTION, {(int32_t)ACTION_SYNC_CLOCK});
   } else if (id == "id_dl_cheats") {
