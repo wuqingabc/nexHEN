@@ -34,8 +34,6 @@ constexpr const char *MANIFEST_URL =
     "nexhen-update/ludora-ps4.json";
 constexpr const char *CDN_PREFIX =
     "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/";
-#define LUDORA_AUTORUN_NAME "ludora_autorun.elf"
-constexpr const char *AUTORUN_PATH = HEN_DIRECTORY "payloads/" LUDORA_AUTORUN_NAME;
 // 已装版本的 param.sfo 读取候选目录(内置/扩展 × 用户/系统 appmeta + app 安装目录)
 constexpr const char *META_DIRS[] = {
     "/user/appmeta/" LUDORA_TITLE_ID "/",
@@ -170,48 +168,39 @@ bool ludora_installed_authoritative() {
   return ludora_app_installed();  // 系统 API 不可用 → file_exists 回退
 }
 
-bool ensure_autorun(const LudoraManifest &manifest) {
-  mkdir(HEN_DIRECTORY "payloads", 0777);  // 忽略 EEXIST
+// 直接 LaunchApp 拉起鲁哆啦(绕过 autorun ELF,避免它弹「无法确认安装」通知)
+static bool launch_ludora() {
+  lnc_app_param param{};
+  int user = 0;
 
-  if (!path_exists(AUTORUN_PATH)) {
-    Downloader downloader;
-
-    if (!downloader.fetch(manifest.autorun_url.c_str(), AUTORUN_PATH)) {
-      hen_log(WARN, "[Ludora] autorun download failed");
-      return false;
-    }
-  }
-
-  // 写 payloads.ini(ludora_autorun.elf?autoload),先不拉起,等安装完成后拉起
-  if (!set_payload_auto(LUDORA_AUTORUN_NAME, true)) {
-    hen_log(WARN, "[Ludora] could not enable autorun for %s",
-            LUDORA_AUTORUN_NAME);
+  if (sceUserServiceGetForegroundUser(&user)) {
+    hen_log(WARN, "[Ludora] No foreground user");
     return false;
   }
 
-  return true;
+  param.size = sizeof(param);
+  param.user_id = user;
+
+  const char *argv[] = {nullptr};
+  int result = sceLncUtilLaunchApp(LUDORA_TITLE_ID, argv, &param);
+  hen_log(INFO, "[Ludora] Launched Ludora: 0x%x", (unsigned)result);
+
+  return result == 0;
 }
 
 bool install_ludora(const LudoraManifest &manifest, std::string &message) {
-  // 1) install_pkg(pkg_url) —— 由 nexHEN 的 pkg 安装器装(实测可用),不做 sha256
+  // 1) install_pkg(pkg_url) —— 由 nexHEN 的 pkg 安装器下载+安装(不做 sha256)
   if (!install_pkg(manifest.pkg_url, nullptr, &message)) {
     hen_log(WARN, "[Ludora] install_pkg failed: %s", message.c_str());
     return false;
   }
 
-  // 2) 下载 autorun ELF + 写 payloads.ini
-  if (!ensure_autorun(manifest)) {
-    message = "无法设置鲁哆啦启动器";
-    return false;
-  }
-
   notify("正在安装鲁哆啦 %s...", manifest.version.c_str());
 
-  // 3) 轮询安装完成(最多约 2 分钟)→ 立即拉起 autorun(LaunchApp 鲁哆啦)
+  // 2) 轮询安装完成(最多约 2 分钟)→ 直接 LaunchApp 拉起鲁哆啦
   for (int i = 0; i < 24; ++i) {
     if (ludora_installed_authoritative()) {
-      std::string unused;
-      set_payload_running(LUDORA_AUTORUN_NAME, 1, unused);
+      launch_ludora();
       break;
     }
 
@@ -226,14 +215,9 @@ bool check_and_install(const LudoraManifest &manifest, std::string &message) {
   std::string current = installed_ludora_version();
   bool installed = ludora_installed_authoritative();
 
-  // 已装且版本已知且已是最新:只确保 autorun 就位,不重装
+  // 已装且版本已知且已是最新:不重装
   if (installed && !current.empty() &&
       version_cmp(manifest.version, current) <= 0) {
-    if (!ensure_autorun(manifest)) {
-      message = "鲁哆啦已是最新,但启动器缺失";
-      return false;
-    }
-
     message = "鲁哆啦已是最新";
     return true;
   }
