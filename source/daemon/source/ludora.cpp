@@ -29,9 +29,9 @@ along with this program; see the file COPYING. If not, see
 
 namespace {
 
-constexpr const char *MANIFEST_URL =
-    "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/"
-    "nexhen-update/ludora-ps4.json";
+// 方案B:版本与 COS 直链都问服务端(www.ludora.cc),不再读手维护的静态清单。
+// v2 网关 fail-closed,强制要 X-Ludora-Platform 头。
+constexpr const char *LATEST_URL = "https://www.ludora.cc/api/v2/app/pkg/latest";
 constexpr const char *CDN_PREFIX =
     "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/";
 // 已装版本的 param.sfo 读取候选目录(内置/扩展 × 用户/系统 appmeta + app 安装目录)
@@ -44,9 +44,8 @@ constexpr const char *META_DIRS[] = {
 };
 
 struct LudoraManifest {
-  std::string version;
-  std::string pkg_url;
-  std::string autorun_url;
+  std::string version;  // brand_version,如 "3.56"(与已装 APP_VER 同线)
+  std::string cos_url;  // COS 直链(服务端给,内容寻址 ludora-jb-<sha12>.pkg)
 };
 
 // 只允许我们自己的 COS 前缀,挡住被篡改 manifest 把 URL 指到任意主机
@@ -57,8 +56,11 @@ bool valid_ludora_url(const std::string &url) {
 bool fetch_manifest(LudoraManifest &manifest) {
   Downloader downloader;
   std::string text;
+  const std::vector<std::pair<std::string, std::string>> headers = {
+      {"X-Ludora-Platform", "ps4"},
+  };
 
-  if (!downloader.fetch_text(MANIFEST_URL, text, 8192))
+  if (!downloader.fetch_text(LATEST_URL, text, 8192, &headers))
     return false;
 
   nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
@@ -76,11 +78,9 @@ bool fetch_manifest(LudoraManifest &manifest) {
     return !out.empty();
   };
 
-  return read_string("version", manifest.version) &&
-         read_string("pkg_url", manifest.pkg_url) &&
-         read_string("autorun_url", manifest.autorun_url) &&
-         valid_ludora_url(manifest.pkg_url) &&
-         valid_ludora_url(manifest.autorun_url);
+  return read_string("brand_version", manifest.version) &&
+         read_string("cos_url", manifest.cos_url) &&
+         valid_ludora_url(manifest.cos_url);
 }
 
 // 数值化版本比较(3.11 vs 03.11 等前导零 / 段数差异都能正确比)
@@ -189,8 +189,8 @@ static bool launch_ludora() {
 }
 
 bool install_ludora(const LudoraManifest &manifest, std::string &message) {
-  // 1) install_pkg(pkg_url) —— 由 nexHEN 的 pkg 安装器下载+安装(不做 sha256)
-  if (!install_pkg(manifest.pkg_url, nullptr, &message)) {
+  // 1) install_pkg(cos_url) —— 由 nexHEN 的 pkg 安装器下载+安装(不做 sha256)
+  if (!install_pkg(manifest.cos_url, nullptr, &message)) {
     hen_log(WARN, "[Ludora] install_pkg failed: %s", message.c_str());
     return false;
   }

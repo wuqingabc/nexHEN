@@ -41,6 +41,7 @@ struct download_sink {
   size_t total;
   bool failed;
   size_t limit;
+  const std::vector<std::pair<std::string, std::string>> *headers = nullptr;
 };
 
 static size_t on_download_data(char *data, size_t size, size_t count,
@@ -217,6 +218,7 @@ struct sce_http_api {
   sceHttpCreateRequestWithURLFn create_request = nullptr;
   sceHttpDeleteRequestFn delete_request = nullptr;
   sceHttpSendRequestFn send_request = nullptr;
+  sceHttpAddRequestHeaderFn add_request_header = nullptr;
   sceHttpGetStatusCodeFn status_code = nullptr;
   sceHttpReadDataFn read_data = nullptr;
   sceHttpGetResponseContentLengthFn content_length = nullptr;
@@ -361,6 +363,7 @@ static const sce_http_api *sce_http_client() {
   resolve_sdk_function(net, "sceNetResolverCreate", api.resolver_create);
   resolve_sdk_function(net, "sceNetResolverStartNtoa", api.resolver_ntoa);
   resolve_sdk_function(net, "sceNetResolverDestroy", api.resolver_destroy);
+  resolve_sdk_function(http, "sceHttpAddRequestHeader", api.add_request_header);
 
   int net_rc = api.net_init();
 
@@ -502,6 +505,14 @@ static bool run_sce_download(const sce_http_api *api, const char *source,
         if (rc < 0)
           hen_log(DEBUG, "[HTTP] sceHttpSetRecvTimeOut failed (%s)",
                   sce_error(rc).c_str());
+      }
+
+      if (api->add_request_header && sink.headers) {
+        for (const auto &header : *sink.headers) {
+          // 最后一个参数 mode:0 = SCE_HTTP_HEADER_OVERWRITE
+          api->add_request_header(request, header.first.c_str(),
+                                  header.second.c_str(), 0);
+        }
       }
 
       result = api->send_request(request, nullptr, 0);
@@ -646,12 +657,14 @@ bool Downloader::fetch(const char *url, const char *path, bool quiet) {
   return true;
 }
 
-bool Downloader::fetch_text(const char *url, std::string &text, size_t limit) {
+bool Downloader::fetch_text(const char *url, std::string &text, size_t limit,
+                            const std::vector<std::pair<std::string, std::string>> *headers) {
   std::lock_guard<std::mutex> guard(download_lock);
 
   text.clear();
 
   download_sink sink{-1, &text, 0, false, limit};
+  sink.headers = headers;
 
   if (perform_download(url, sink))
     return true;

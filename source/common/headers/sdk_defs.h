@@ -277,6 +277,7 @@ typedef int (*sceHttpDeleteConnectionFn)(int);
 typedef int (*sceHttpCreateRequestWithURLFn)(int, int, const char *, uint64_t);
 typedef int (*sceHttpDeleteRequestFn)(int);
 typedef int (*sceHttpSendRequestFn)(int, const void *, size_t);
+typedef int (*sceHttpAddRequestHeaderFn)(int, const char *, const char *, unsigned int);
 typedef int (*sceHttpGetStatusCodeFn)(int, int *);
 typedef int (*sceHttpReadDataFn)(int, void *, size_t);
 typedef int (*sceHttpGetResponseContentLengthFn)(int, int *, uint64_t *);
