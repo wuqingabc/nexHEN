@@ -259,6 +259,7 @@ constexpr Entry kTranslations[] = {
     {"Checks for and installs updates", "检查并安装更新"},
     {"Install Ludora", "安装鲁哆啦"},
     {"Download and install Ludora", "下载并安装鲁哆啦"},
+    {"Check Ludora Update", "检查鲁哆啦更新"},
 
     // About.
     {"About", "关于"},

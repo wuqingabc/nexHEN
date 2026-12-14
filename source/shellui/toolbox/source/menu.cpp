@@ -27,6 +27,7 @@ along with this program; see the file COPYING. If not, see
 #include "funcs.h"
 #include "helpers.h"
 #include "i18n.h"
+#include "ludora.h"
 #include "shellui_hooks.h"
 #include "toolbox_internal.h"
 
@@ -96,6 +97,13 @@ std::string fan_reset_text() {
   return tr("The stock target is not known yet");
 }
 
+std::string item_title(const ToolboxItem &item) {
+  if (!strcmp(item.id, "id_install_ludora"))
+    return ludora_app_installed() ? "Check Ludora Update" : "Install Ludora";
+
+  return item.title;
+}
+
 std::string item_detail(const ToolboxItem &item) {
   if (!strcmp(item.id, "id_config_fan_reset"))
     return fan_reset_text();
@@ -136,7 +144,7 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
               file    ? "link"
               : gated ? "button"
                       : item.type,
-              item.id, item.title, item_detail(item), icon_for(item));
+              item.id, item_title(item), item_detail(item), icon_for(item));
 
   if (file) {
     element->SetAttribute("file", file);
