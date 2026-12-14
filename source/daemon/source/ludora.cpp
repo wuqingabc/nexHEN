@@ -182,9 +182,10 @@ bool ensure_autorun(const LudoraManifest &manifest) {
     }
   }
 
-  // 立即拉起 autorun ELF:它自己 AppExists → 未装则装 /data/pkg/ludora.pkg → LaunchApp
-  if (!set_payload_autoload(LUDORA_AUTORUN_NAME, true)) {
-    hen_log(WARN, "[Ludora] could not start autorun for %s", LUDORA_AUTORUN_NAME);
+  // 写 payloads.ini(ludora_autorun.elf?autoload),先不拉起,等安装完成后拉起
+  if (!set_payload_auto(LUDORA_AUTORUN_NAME, true)) {
+    hen_log(WARN, "[Ludora] could not enable autorun for %s",
+            LUDORA_AUTORUN_NAME);
     return false;
   }
 
@@ -192,24 +193,31 @@ bool ensure_autorun(const LudoraManifest &manifest) {
 }
 
 bool install_ludora(const LudoraManifest &manifest, std::string &message) {
-  // 1) 下载 pkg 到 autorun ELF 认的路径(/data/pkg 与 /user/data/pkg 同,38MB)
-  mkdir("/data/pkg", 0777);  // 忽略 EEXIST
-
-  Downloader downloader;
-
-  if (!downloader.fetch(manifest.pkg_url.c_str(), "/data/pkg/ludora.pkg")) {
-    hen_log(WARN, "[Ludora] pkg download failed");
-    message = "无法下载鲁哆啦安装包";
+  // 1) install_pkg(pkg_url) —— 由 nexHEN 的 pkg 安装器装(实测可用),不做 sha256
+  if (!install_pkg(manifest.pkg_url, nullptr, &message)) {
+    hen_log(WARN, "[Ludora] install_pkg failed: %s", message.c_str());
     return false;
   }
 
-  // 2) 下载 autorun ELF + 写 payloads.ini + 立即拉起(autorun ELF 自己装+启动)
+  // 2) 下载 autorun ELF + 写 payloads.ini
   if (!ensure_autorun(manifest)) {
     message = "无法设置鲁哆啦启动器";
     return false;
   }
 
   notify("正在安装鲁哆啦 %s...", manifest.version.c_str());
+
+  // 3) 轮询安装完成(最多约 2 分钟)→ 立即拉起 autorun(LaunchApp 鲁哆啦)
+  for (int i = 0; i < 24; ++i) {
+    if (ludora_installed_authoritative()) {
+      std::string unused;
+      set_payload_running(LUDORA_AUTORUN_NAME, 1, unused);
+      break;
+    }
+
+    sleep(5);
+  }
+
   message = "鲁哆啦安装已开始";
   return true;
 }
