@@ -247,8 +247,10 @@ constexpr Entry kTranslations[] = {
     {"Off leaves ShellUI stock from the next load, without this toolbox",
      "关闭后，从下次加载起 ShellUI 保持原版，不带本工具箱"},
     {"Dump System UI Bundles", "转储系统 UI Bundle"},
+#ifdef __PROSPERO__
     {"Saves each system UI bundle to " RNPS_DUMP_DIR " as it loads",
      "加载时把每个系统 UI bundle 保存到 " RNPS_DUMP_DIR},
+#endif
     {"Log Registry Reads", "记录注册表读取"},
     {"Logs every registry key ShellUI reads", "记录 ShellUI 读取的每个注册表键"},
     {"Debug Settings", "调试设置"},
