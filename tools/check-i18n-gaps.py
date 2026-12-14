@@ -35,6 +35,7 @@ MACROS = {
     "NAME": "nexHEN",
     "NAME_SYM": "nexHEN◈",
     "SHELLUI_CLOCK_FAKE_TEXT": "2025/01/01",
+    "RNPS_DUMP_DIR": "/data/nexHEN/dumps/",
 }
 # 多值宏:展开成多个变体分别比对(PS4 / PS5)
 MULTI_MACROS = {
