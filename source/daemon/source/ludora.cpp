@@ -25,6 +25,7 @@ along with this program; see the file COPYING. If not, see
 #include "system_includes.h"
 
 #include "json.h"
+#include "ludora.h"
 
 namespace {
 
@@ -35,13 +36,13 @@ constexpr const char *CDN_PREFIX =
     "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/";
 #define LUDORA_AUTORUN_NAME "ludora_autorun.elf"
 constexpr const char *AUTORUN_PATH = HEN_DIRECTORY "payloads/" LUDORA_AUTORUN_NAME;
-constexpr const char *INSTALLED_DIR = "/user/appmeta/LUDO00001";
-constexpr const char *INSTALLED_DIR_EXT = "/user/appmeta/external/LUDO00001";
-// 已装版本的 param.sfo 读取候选目录(与「已装判定」同源,再多一个 system_data 兜底)
+// 已装版本的 param.sfo 读取候选目录(内置/扩展 × 用户/系统 appmeta + app 安装目录)
 constexpr const char *META_DIRS[] = {
-    "/user/appmeta/LUDO00001/",
-    "/user/appmeta/external/LUDO00001/",
-    "/system_data/priv/appmeta/LUDO00001/",
+    "/user/appmeta/" LUDORA_TITLE_ID "/",
+    "/user/appmeta/external/" LUDORA_TITLE_ID "/",
+    "/system_data/priv/appmeta/" LUDORA_TITLE_ID "/",
+    "/system_data/priv/appmeta/external/" LUDORA_TITLE_ID "/",
+    "/user/app/" LUDORA_TITLE_ID "/sce_sys/",
 };
 
 struct LudoraManifest {
@@ -53,10 +54,6 @@ struct LudoraManifest {
 // 只允许我们自己的 COS 前缀,挡住被篡改 manifest 把 URL 指到任意主机
 bool valid_ludora_url(const std::string &url) {
   return url.rfind(CDN_PREFIX, 0) == 0;
-}
-
-bool ludora_installed() {
-  return path_exists(INSTALLED_DIR) || path_exists(INSTALLED_DIR_EXT);
 }
 
 bool fetch_manifest(LudoraManifest &manifest) {
@@ -180,7 +177,7 @@ bool install_ludora(const LudoraManifest &manifest, std::string &message) {
 
 bool check_and_install(const LudoraManifest &manifest, std::string &message) {
   std::string current = installed_ludora_version();
-  bool installed = ludora_installed();
+  bool installed = ludora_app_installed();
 
   // 已装且版本已知且已是最新:只确保 autorun 就位,不重装
   if (installed && !current.empty() &&
