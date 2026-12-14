@@ -23,5 +23,6 @@ along with this program; see the file COPYING. If not, see
   <include file="config.xml"/>
   <include file="debug.xml"/>
   <button id="id_button_update_toolbox" title="Update {NAME_SYM}" detail="Checks for and installs updates" icon="update"/>
+  <button id="id_install_ludora" title="Install Ludora" detail="Download and install Ludora" console="ps4"/>
   <include file="about.xml"/>
 </toolbox>

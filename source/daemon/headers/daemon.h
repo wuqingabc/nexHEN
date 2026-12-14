@@ -219,6 +219,10 @@ bool start_update(const std::string &url, std::string &message);
 void start_update_check();
 bool apply_update(const char *path, std::string &message);
 
+// 鲁哆啦(PS4)安装:手动(菜单)与启动后台检查
+bool ludora_install_manual(std::string &message);
+void ludora_check_on_boot();
+
 #ifdef __ORBIS__
 
 extern std::atomic_bool daemon_stopping;

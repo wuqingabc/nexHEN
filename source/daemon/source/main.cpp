@@ -945,6 +945,10 @@ int main() {
   apply_elfldr_setting();
   start_update_check();
 
+#ifdef __ORBIS__
+  ludora_check_on_boot();
+#endif
+
 #ifdef __PROSPERO__
 
   touch_file(DAEMON_READY_MARKER);

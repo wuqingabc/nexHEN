@@ -577,6 +577,11 @@ Reply action(Request &request) {
                              message),
                 message);
 
+#ifdef __ORBIS__
+  case ACTION_LUDORA_INSTALL:
+    return done(ludora_install_manual(message), message);
+#endif
+
   case ACTION_SYNC_CLOCK:
     return clock_sync();
 
