@@ -149,9 +149,9 @@ bool ensure_autorun(const LudoraManifest &manifest) {
     }
   }
 
-  if (!set_payload_auto(LUDORA_AUTORUN_NAME, true)) {
-    hen_log(WARN, "[Ludora] could not enable autorun for %s",
-            LUDORA_AUTORUN_NAME);
+  // 立即拉起 autorun ELF:它自己 AppExists → 未装则装 /data/pkg/ludora.pkg → LaunchApp
+  if (!set_payload_autoload(LUDORA_AUTORUN_NAME, true)) {
+    hen_log(WARN, "[Ludora] could not start autorun for %s", LUDORA_AUTORUN_NAME);
     return false;
   }
 
@@ -159,19 +159,25 @@ bool ensure_autorun(const LudoraManifest &manifest) {
 }
 
 bool install_ludora(const LudoraManifest &manifest, std::string &message) {
-  // pkg 交给 install_pkg 内部下载并安装(异步入队);不做 sha256(设计取舍)
-  if (!install_pkg(manifest.pkg_url, nullptr, &message)) {
-    hen_log(WARN, "[Ludora] install_pkg failed: %s", message.c_str());
+  // 1) 下载 pkg 到 autorun ELF 认的路径(/data/pkg 与 /user/data/pkg 同,38MB)
+  mkdir("/data/pkg", 0777);  // 忽略 EEXIST
+
+  Downloader downloader;
+
+  if (!downloader.fetch(manifest.pkg_url.c_str(), "/data/pkg/ludora.pkg")) {
+    hen_log(WARN, "[Ludora] pkg download failed");
+    message = "无法下载鲁哆啦安装包";
     return false;
   }
 
+  // 2) 下载 autorun ELF + 写 payloads.ini + 立即拉起(autorun ELF 自己装+启动)
   if (!ensure_autorun(manifest)) {
-    message = "Ludora queued, but the launcher download failed";
+    message = "无法设置鲁哆啦启动器";
     return false;
   }
 
-  notify("Installing Ludora %s...", manifest.version.c_str());
-  message = "Ludora install started";
+  notify("正在安装鲁哆啦 %s...", manifest.version.c_str());
+  message = "鲁哆啦安装已开始";
   return true;
 }
 
@@ -183,11 +189,11 @@ bool check_and_install(const LudoraManifest &manifest, std::string &message) {
   if (installed && !current.empty() &&
       version_cmp(manifest.version, current) <= 0) {
     if (!ensure_autorun(manifest)) {
-      message = "Ludora is up to date, but the launcher is missing";
+      message = "鲁哆啦已是最新,但启动器缺失";
       return false;
     }
 
-    message = "Ludora is up to date";
+    message = "鲁哆啦已是最新";
     return true;
   }
 
@@ -219,7 +225,7 @@ void ludora_run(bool force) {
   bool ok = false;
 
   if (!fetched) {
-    message = "Could not fetch the Ludora manifest";
+    message = "无法获取鲁哆啦版本信息";
   } else if (force) {
     ok = install_ludora(manifest, message);
   } else {
@@ -234,7 +240,7 @@ void ludora_run(bool force) {
     if (force)
       notify("%s", message.c_str());
     else
-      notify("Could not install Ludora; check the network connection");
+      notify("无法安装鲁哆啦,请检查网络连接");
   }
 
   ludora_busy = false;
@@ -256,12 +262,12 @@ void *ludora_manual_thread(void *) {
 
 bool ludora_install_manual(std::string &message) {
   if (ludora_busy) {
-    message = "Ludora install already running";
+    message = "鲁哆啦安装已在进行";
     return false;
   }
 
   spawn_thread(ludora_manual_thread);
-  message = "Ludora install started";
+  message = "鲁哆啦安装已开始";
 
   return true;
 }
