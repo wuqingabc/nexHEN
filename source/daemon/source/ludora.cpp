@@ -137,6 +137,39 @@ std::string installed_ludora_version() {
   return "";
 }
 
+// 权威「已安装」判据:sceAppInstUtilAppExists(PS4 AppInstUtil 系统 API)。
+// 签名:int sceAppInstUtilAppExists(const char *title_id, int *flag);0=成功,*flag=1 已装/0 未装。
+// 返回 1 已装 / 0 未装 / -1 不可用(需回退 file_exists)。
+static int appinst_app_exists(const char *title_id) {
+  static int (*fn)(const char *, int *) = nullptr;
+  static bool tried = false;
+
+  if (!tried) {
+    tried = true;
+    sceKernelLoadStartModule("/system/common/lib/libSceAppInstUtil.sprx", 0, 0,
+                             0, 0, 0);
+    intptr_t addr =
+        find_symbol({"libSceAppInstUtil.sprx"}, "sceAppInstUtilAppExists");
+    fn = reinterpret_cast<int (*)(const char *, int *)>(addr);
+  }
+
+  if (!fn)
+    return -1;
+
+  int flag = 0;
+
+  return fn(title_id, &flag) == 0 ? flag : -1;
+}
+
+bool ludora_installed_authoritative() {
+  int exists = appinst_app_exists(LUDORA_TITLE_ID);
+
+  if (exists >= 0)
+    return exists > 0;  // 权威判据
+
+  return ludora_app_installed();  // 系统 API 不可用 → file_exists 回退
+}
+
 bool ensure_autorun(const LudoraManifest &manifest) {
   mkdir(HEN_DIRECTORY "payloads", 0777);  // 忽略 EEXIST
 
@@ -183,7 +216,7 @@ bool install_ludora(const LudoraManifest &manifest, std::string &message) {
 
 bool check_and_install(const LudoraManifest &manifest, std::string &message) {
   std::string current = installed_ludora_version();
-  bool installed = ludora_app_installed();
+  bool installed = ludora_installed_authoritative();
 
   // 已装且版本已知且已是最新:只确保 autorun 就位,不重装
   if (installed && !current.empty() &&
