@@ -23,6 +23,7 @@ along with this program; see the file COPYING. If not, see
 #include <cstdint>
 #include <string>
 #include <sys/types.h>
+#include <utility>
 #include <vector>
 
 #include "mounts.h"
@@ -154,7 +155,8 @@ public:
   Downloader &operator=(const Downloader &) = delete;
 
   bool fetch(const char *url, const char *path, bool quiet = true);
-  bool fetch_text(const char *url, std::string &text, size_t limit = 0);
+  bool fetch_text(const char *url, std::string &text, size_t limit = 0,
+                  const std::vector<std::pair<std::string, std::string>> *headers = nullptr);
 };
 
 bool start_update(const std::string &url, std::string &message);
