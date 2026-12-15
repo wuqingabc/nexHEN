@@ -311,6 +311,7 @@ constexpr Entry kTranslations[] = {
      "在浏览器中通过 http:// 上传或添加链接"},
     {"this console", "这台主机"},
     {"Extended Storage ", "扩展存储 "},
+    {"Disc", "光盘"},
     {"Install All", "全部安装"},
     {"Queues ", "排队 "},
     {" from ", " 来自 "},

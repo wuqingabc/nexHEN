@@ -213,6 +213,7 @@ void rescan_storage(bool limited) {
       walk_storage(family + std::to_string(index), storage_packages, walk, 0);
 
   walk_storage("/mnt/disc", storage_packages, walk, 0);
+  walk_storage("/mnt/disc/pkgs", storage_packages, walk, 0);
 
   for (const std::string &folder : storage_folders("payloads"))
     walk_storage(folder, storage_payloads, walk, 2);
