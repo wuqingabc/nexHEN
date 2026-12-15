@@ -329,10 +329,209 @@ static bool parse_json_cheat(const std::string &text, cheat_file &out) {
   return true;
 }
 
+/* ── Cheat XML normalisation ─────────────────────────────────────────────
+ *
+ * MC4 files decrypt to XML that is often entity/backslash-escaped
+ * ("&lt;Trainer Game=\&quot;...") and/or UTF-16 encoded.  The reference
+ * parser (OnionHEN's mc4_cheat_parser, also used by the ps5upload payload)
+ * normalises both before parsing; without it the XML parser sees no tags
+ * and every affected cheat file lists zero cheats.  Ported here so the
+ * files GoldHEN's Cheat Menu shows also show up under nexHEN. */
+
+/* Convert UTF-16 (LE/BE, BOM or sniffed) to UTF-8.  Returns false when the
+ * input is already 8-bit and should be parsed as-is. */
+static bool xml_to_utf8(const std::string &in, std::string &out) {
+  if (in.size() < 2)
+    return false;
+
+  const unsigned char *b = reinterpret_cast<const unsigned char *>(in.data());
+  int little = -1; /* 1 = UTF-16LE, 0 = UTF-16BE, -1 = not UTF-16 */
+  size_t start = 0;
+
+  if (b[0] == 0xFF && b[1] == 0xFE) {
+    little = 1;
+    start = 2;
+  } else if (b[0] == 0xFE && b[1] == 0xFF) {
+    little = 0;
+    start = 2;
+  } else {
+    /* No BOM.  ASCII stored as UTF-16LE has 0x00 on every odd byte, BE on
+     * every even byte; require a strong majority so real 8-bit XML with an
+     * occasional NUL is never misread. */
+    size_t n = in.size() < 128 ? in.size() : 128;
+    size_t zero_odd = 0, zero_even = 0, pairs = 0;
+
+    for (size_t i = 0; i + 1 < n; i += 2) {
+      if (b[i] == 0)
+        zero_even++;
+      if (b[i + 1] == 0)
+        zero_odd++;
+      pairs++;
+    }
+
+    if (pairs >= 4) {
+      if (zero_odd * 4 >= pairs * 3)
+        little = 1;
+      else if (zero_even * 4 >= pairs * 3)
+        little = 0;
+    }
+  }
+
+  if (little < 0)
+    return false;
+
+  out.clear();
+  out.reserve(((in.size() - start) / 2) * 3 + 1);
+
+  for (size_t i = start; i + 1 < in.size(); i += 2) {
+    unsigned cu = little ? (unsigned)(b[i] | (b[i + 1] << 8))
+                         : (unsigned)((b[i] << 8) | b[i + 1]);
+
+    /* Astral planes (surrogate pairs) are vanishingly rare in cheat text;
+     * fold either half to '?'. */
+    if (cu >= 0xD800 && cu <= 0xDFFF)
+      cu = '?';
+
+    if (cu < 0x80) {
+      out.push_back((char)cu);
+    } else if (cu < 0x800) {
+      out.push_back((char)(0xC0 | (cu >> 6)));
+      out.push_back((char)(0x80 | (cu & 0x3F)));
+    } else {
+      out.push_back((char)(0xE0 | (cu >> 12)));
+      out.push_back((char)(0x80 | ((cu >> 6) & 0x3F)));
+      out.push_back((char)(0x80 | (cu & 0x3F)));
+    }
+  }
+
+  return true;
+}
+
+/* Unescape HTML entities + JSON backslash escapes.  Only runs when the text
+ * actually starts with an escaped "<" ("&lt;"); otherwise returns it
+ * unchanged so plain XML is left alone. */
+static std::string xml_unescape_entities(const std::string &in) {
+  size_t i = 0;
+
+  while (i < in.size() &&
+         (in[i] == ' ' || in[i] == '\t' || in[i] == '\r' || in[i] == '\n' ||
+          in[i] == '\0'))
+    i++;
+
+  if (in.size() - i < 4 || in[i] != '&' || in[i + 1] != 'l' ||
+      in[i + 2] != 't' || in[i + 3] != ';')
+    return in;
+
+  std::string out;
+  out.reserve(in.size());
+
+  for (size_t r = i; r < in.size();) {
+    char c = in[r];
+
+    if (c == '&') {
+      size_t semi = r + 1;
+
+      while (semi < in.size() && semi - r <= 8 && in[semi] != ';')
+        semi++;
+
+      if (semi < in.size() && in[semi] == ';') {
+        size_t n = semi - r - 1;
+        const char *e = in.c_str() + r + 1;
+        int ch = -1;
+
+        if (n == 2 && e[0] == 'l' && e[1] == 't')
+          ch = '<';
+        else if (n == 2 && e[0] == 'g' && e[1] == 't')
+          ch = '>';
+        else if (n == 3 && e[0] == 'a' && e[1] == 'm' && e[2] == 'p')
+          ch = '&';
+        else if (n == 4 && e[0] == 'q' && e[1] == 'u' && e[2] == 'o' &&
+                 e[3] == 't')
+          ch = '"';
+        else if (n == 4 && e[0] == 'a' && e[1] == 'p' && e[2] == 'o' &&
+                 e[3] == 's')
+          ch = '\'';
+        else if (n >= 2 && e[0] == '#') {
+          unsigned v = 0;
+          int ok = 1;
+
+          if (e[1] == 'x' || e[1] == 'X') {
+            if (n < 3)
+              ok = 0;
+            for (size_t k = 2; ok && k < n; k++) {
+              char d = e[k];
+              if (d >= '0' && d <= '9')
+                v = v * 16 + (unsigned)(d - '0');
+              else if (d >= 'a' && d <= 'f')
+                v = v * 16 + (unsigned)(d - 'a' + 10);
+              else if (d >= 'A' && d <= 'F')
+                v = v * 16 + (unsigned)(d - 'A' + 10);
+              else
+                ok = 0;
+            }
+          } else {
+            for (size_t k = 1; ok && k < n; k++) {
+              if (e[k] >= '0' && e[k] <= '9')
+                v = v * 10 + (unsigned)(e[k] - '0');
+              else
+                ok = 0;
+            }
+          }
+
+          if (ok && v > 0 && v < 0x80)
+            ch = (int)v;
+        }
+
+        if (ch >= 0) {
+          /* "\&quot;" is an escaped quote written as an entity: drop the
+           * backslash that came before it. */
+          if (ch == '"' && !out.empty() && out.back() == '\\')
+            out.pop_back();
+          out.push_back((char)ch);
+          r = semi + 1;
+          continue;
+        }
+      }
+    } else if (c == '\\' && r + 1 < in.size()) {
+      char d = in[r + 1];
+      int ch = -1;
+
+      if (d == '"' || d == '\\' || d == '/')
+        ch = d;
+      else if (d == 'r')
+        ch = '\r';
+      else if (d == 'n')
+        ch = '\n';
+      else if (d == 't')
+        ch = '\t';
+
+      if (ch >= 0) {
+        out.push_back((char)ch);
+        r += 2;
+        continue;
+      }
+    }
+
+    out.push_back(c);
+    r++;
+  }
+
+  return out;
+}
+
+/* Normalise cheat XML for TinyXML2: UTF-16 → UTF-8, then entity/backslash
+ * unescape. */
+static std::string normalize_cheat_xml(const std::string &text) {
+  std::string utf8;
+  const std::string &base = xml_to_utf8(text, utf8) ? utf8 : text;
+  return xml_unescape_entities(base);
+}
+
 static bool parse_xml_cheat(const std::string &text, cheat_file &out) {
+  std::string xml = normalize_cheat_xml(text);
   XMLDocument doc;
 
-  if (doc.Parse(text.c_str(), text.size()) != XML_SUCCESS)
+  if (doc.Parse(xml.c_str(), xml.size()) != XML_SUCCESS)
     return false;
 
   XMLElement *trainer = doc.FirstChildElement("Trainer");
