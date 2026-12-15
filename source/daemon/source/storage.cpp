@@ -134,7 +134,7 @@ static std::vector<std::string> nested_storage_folders(const char *name) {
 }
 
 static void walk_storage(const std::string &folder, StorageKind kind,
-                         StorageWalk &walk) {
+                         StorageWalk &walk, int depth = 0) {
   DIR *dir = opendir(folder.c_str());
 
   if (!dir)
@@ -166,7 +166,16 @@ static void walk_storage(const std::string &folder, StorageKind kind,
       if (lstat(path.c_str(), &st))
         continue;
 
-      type = S_ISREG(st.st_mode) ? DT_REG : 0;
+      type = S_ISDIR(st.st_mode) ? DT_DIR
+                                 : (S_ISREG(st.st_mode) ? DT_REG : 0);
+    }
+
+    // 递归进入子目录(限深度,不跟随符号链接,避免符号链接循环)
+    if (type == DT_DIR) {
+      if (depth < 8)
+        walk_storage(path, kind, walk, depth + 1);
+
+      continue;
     }
 
     if (type != DT_REG)
@@ -267,6 +276,10 @@ void rescan_storage(bool limited) {
   for (const char *family : {"/mnt/usb", "/mnt/ext"})
     for (int index = 0; index < 8; index++)
       walk_storage(family + std::to_string(index), storage_packages, walk);
+
+  // 光盘(蓝光光驱):根目录 + pkgs 子目录(顶层,非递归)
+  walk_storage("/mnt/disc", storage_packages, walk);
+  walk_storage("/mnt/disc/pkgs", storage_packages, walk);
 
   for (const std::string &folder : nested_storage_folders("payloads"))
     walk_storage(folder, storage_payloads, walk);

@@ -274,6 +274,8 @@ std::vector<PackageSource> package_sources() {
                          "/mnt/" + name, *family == 'u' ? "usb" : "drive"});
     }
 
+  sources.push_back({"disc", tr("Disc"), "/mnt/disc", "drive"});
+
   return sources;
 }
 
