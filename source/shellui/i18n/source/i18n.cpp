@@ -209,7 +209,7 @@ constexpr Entry kTranslations[] = {
      "立即从所选来源设置主机时钟"},
     {"Update Source", "更新来源"},
     {"Where the date and time come from", "日期和时间的来源"},
-    {"Network (time1.google.com)", "网络（time1.google.com）"},
+    {"Network (ntp.aliyun.com)", "网络（ntp.aliyun.com）"},
     {"Fake Date (2025/01/01)", "假日期 (2025/01/01)"},
     {"Update at Startup", "开机时更新"},
     {"Sets the clock every time nexHEN loads", "每次 nexHEN 加载时设置时钟"},

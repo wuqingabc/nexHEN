@@ -277,7 +277,7 @@ static const struct {
     {SHELLUI_CLOCK_GOOGLE, {"216.239.35.0", "216.239.35.4"}},
     {SHELLUI_CLOCK_POOL, {"pool.ntp.org", "0.pool.ntp.org"}},
     {SHELLUI_CLOCK_CLOUDFLARE, {"time.cloudflare.com", "162.159.200.1"}},
-    {SHELLUI_CLOCK_ALIBABA, {"ntp.aliyun.com", "203.107.6.88"}},
+    {SHELLUI_CLOCK_ALIBABA, {"203.107.6.88", "203.107.6.89"}},
 };
 static constexpr uint16_t ntp_port = 123;
 static constexpr int ntp_wait_ms = 2000;
