@@ -167,14 +167,9 @@ void ludora_run(bool force) {
   // 开机自动检查:已装 → 直接拉起,不碰网络(避免网络不通时误报「无法安装」)。
   // 手动「安装/检查更新」(force)总是走下载安装。
   if (!force && ludora_installed_authoritative()) {
-    // 开机瞬间前台用户可能尚未就绪(sceUserServiceGetForegroundUser 返回失败),
-    // 轮询重试拉起(最多 ~60s),避免单次失败就放弃。
-    for (int i = 0; i < 12; ++i) {
-      if (launch_ludora())
-        break;
-
-      sleep(5);
-    }
+    // 已装 → 单次拉起。sceUserServiceInitialize 回退已修「No foreground user」,
+    // 不要循环重试:否则用户退出鲁哆啦后会被再次 sceLncUtilLaunchApp 拉回来。
+    launch_ludora();
     hen_log(INFO, "[Ludora] 鲁哆啦已安装");
     ludora_busy = false;
     return;
