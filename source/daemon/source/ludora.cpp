@@ -34,14 +34,6 @@ namespace {
 constexpr const char *LATEST_URL = "https://www.ludora.cc/api/v2/app/pkg/latest";
 constexpr const char *CDN_PREFIX =
     "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/";
-// 已装版本的 param.sfo 读取候选目录(内置/扩展 × 用户/系统 appmeta + app 安装目录)
-constexpr const char *META_DIRS[] = {
-    "/user/appmeta/" LUDORA_TITLE_ID "/",
-    "/user/appmeta/external/" LUDORA_TITLE_ID "/",
-    "/system_data/priv/appmeta/" LUDORA_TITLE_ID "/",
-    "/system_data/priv/appmeta/external/" LUDORA_TITLE_ID "/",
-    "/user/app/" LUDORA_TITLE_ID "/sce_sys/",
-};
 
 struct LudoraManifest {
   std::string version;  // brand_version,如 "3.56"(与已装 APP_VER 同线)
@@ -83,58 +75,6 @@ bool fetch_manifest(LudoraManifest &manifest) {
          valid_ludora_url(manifest.cos_url);
 }
 
-// 数值化版本比较(3.11 vs 03.11 等前导零 / 段数差异都能正确比)
-std::vector<int> version_parts(const std::string &text) {
-  std::vector<int> parts;
-  int value = -1;
-
-  for (char c : text) {
-    if (c >= '0' && c <= '9') {
-      if (value < 0)
-        value = 0;
-
-      value = value * 10 + (c - '0');
-    } else if (c == '.') {
-      if (value >= 0)
-        parts.push_back(value);
-
-      value = -1;
-    }
-  }
-
-  if (value >= 0)
-    parts.push_back(value);
-
-  return parts;
-}
-
-int version_cmp(const std::string &a, const std::string &b) {
-  std::vector<int> pa = version_parts(a);
-  std::vector<int> pb = version_parts(b);
-  size_t n = std::max(pa.size(), pb.size());
-
-  pa.resize(n);
-  pb.resize(n);
-
-  return pa < pb ? -1 : (pa > pb ? 1 : 0);
-}
-
-std::string installed_ludora_version() {
-  for (const char *dir : META_DIRS) {
-    std::string sfo = read_text_file(std::string(dir) + "param.sfo");
-
-    if (sfo.empty())
-      continue;
-
-    std::string version = sfo_text(sfo, "APP_VER");
-
-    if (!version.empty())
-      return trim_text(version);
-  }
-
-  return "";
-}
-
 // 权威「已安装」判据:sceAppInstUtilAppExists(PS4 AppInstUtil 系统 API)。
 // 签名:int sceAppInstUtilAppExists(const char *title_id, int *flag);0=成功,*flag=1 已装/0 未装。
 // 返回 1 已装 / 0 未装 / -1 不可用(需回退 file_exists)。
@@ -160,12 +100,14 @@ static int appinst_app_exists(const char *title_id) {
 }
 
 bool ludora_installed_authoritative() {
+  // homebrew pkg 安装不一定被 AppInstUtil 识别(会返回 flag=0),file_exists 更可靠,
+  // 先查它;AppInstUtil 只作辅助判据。避免「已装被判未装 → 重装失败 → 弹无法安装」。
+  if (ludora_app_installed())
+    return true;
+
   int exists = appinst_app_exists(LUDORA_TITLE_ID);
 
-  if (exists >= 0)
-    return exists > 0;  // 权威判据
-
-  return ludora_app_installed();  // 系统 API 不可用 → file_exists 回退
+  return exists > 0;
 }
 
 // 直接 LaunchApp 拉起鲁哆啦(绕过 autorun ELF,避免它弹「无法确认安装」通知)
@@ -211,26 +153,20 @@ bool install_ludora(const LudoraManifest &manifest, std::string &message) {
   return true;
 }
 
-bool check_and_install(const LudoraManifest &manifest, std::string &message) {
-  std::string current = installed_ludora_version();
-  bool installed = ludora_installed_authoritative();
-
-  // 已装且版本已知且已是最新:不重装
-  if (installed && !current.empty() &&
-      version_cmp(manifest.version, current) <= 0) {
-    message = "鲁哆啦已是最新";
-    return true;
-  }
-
-  // 未装 / 版本未知(读不到 param.sfo)/ 有新版本 → 安装
-  return install_ludora(manifest, message);
-}
-
 std::atomic_bool ludora_busy{false};
 
 void ludora_run(bool force) {
   if (ludora_busy.exchange(true))
     return;
+
+  // 开机自动检查:已装 → 直接拉起,不碰网络(避免网络不通时误报「无法安装」)。
+  // 手动「安装/检查更新」(force)总是走下载安装。
+  if (!force && ludora_installed_authoritative()) {
+    launch_ludora();
+    hen_log(INFO, "[Ludora] 鲁哆啦已安装");
+    ludora_busy = false;
+    return;
+  }
 
   LudoraManifest manifest;
   bool fetched = false;
@@ -251,10 +187,8 @@ void ludora_run(bool force) {
 
   if (!fetched) {
     message = "无法获取鲁哆啦版本信息";
-  } else if (force) {
-    ok = install_ludora(manifest, message);
   } else {
-    ok = check_and_install(manifest, message);
+    ok = install_ludora(manifest, message);
   }
 
   if (ok) {
