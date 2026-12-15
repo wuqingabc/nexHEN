@@ -263,7 +263,7 @@ bool apply_update(const char *path, std::string &message) {
   return true;
 }
 
-static constexpr const char *ntp_servers[] = {"216.239.35.0", "216.239.35.4"};
+static constexpr const char *ntp_servers[] = {"203.107.6.88", "203.107.6.89"};
 static constexpr uint16_t ntp_port = 123;
 static constexpr int ntp_wait_ms = 2000;
 static constexpr int64_t ntp_unix_offset = 2208988800LL;

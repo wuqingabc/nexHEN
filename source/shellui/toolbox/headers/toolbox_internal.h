@@ -255,7 +255,7 @@ inline constexpr ToolboxItem toolbox_items[] = {
     {"id_datetime", "id_config_datetime_source", "Update Source", "list",
      "Where the date and time come from", nullptr},
     {"id_config_datetime_source", "id_config_datetime_source_net",
-     "Network (time1.google.com)", "list_item", "", nullptr},
+     "Network (ntp.aliyun.com)", "list_item", "", nullptr},
     {"id_config_datetime_source", "id_config_datetime_source_fake",
      "Fake Date (" SHELLUI_CLOCK_FAKE_TEXT ")", "list_item", "", nullptr},
     {"id_datetime", "id_config_datetime_auto", "Update at Startup", "list",
