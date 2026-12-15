@@ -116,8 +116,13 @@ static bool launch_ludora() {
   int user = 0;
 
   if (sceUserServiceGetForegroundUser(&user)) {
-    hen_log(WARN, "[Ludora] No foreground user");
-    return false;
+    // 用户服务可能尚未初始化(开机瞬间),先初始化再取前台用户(与 pkg_install.cpp/rest.cpp 同范式)
+    user_service_params init{0x100};
+    sceUserServiceInitialize(&init);
+    if (sceUserServiceGetForegroundUser(&user)) {
+      hen_log(WARN, "[Ludora] No foreground user");
+      return false;
+    }
   }
 
   param.size = sizeof(param);
@@ -162,7 +167,14 @@ void ludora_run(bool force) {
   // 开机自动检查:已装 → 直接拉起,不碰网络(避免网络不通时误报「无法安装」)。
   // 手动「安装/检查更新」(force)总是走下载安装。
   if (!force && ludora_installed_authoritative()) {
-    launch_ludora();
+    // 开机瞬间前台用户可能尚未就绪(sceUserServiceGetForegroundUser 返回失败),
+    // 轮询重试拉起(最多 ~60s),避免单次失败就放弃。
+    for (int i = 0; i < 12; ++i) {
+      if (launch_ludora())
+        break;
+
+      sleep(5);
+    }
     hen_log(INFO, "[Ludora] 鲁哆啦已安装");
     ludora_busy = false;
     return;
