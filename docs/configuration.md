@@ -167,7 +167,7 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | `cheats.source` | Cheat Source: `0` etaHEN, `1` GoldHEN, `2` OnionHEN, `3` shadPS4 | PS4 `1`, PS5 `0` |
 | `patches.source` | Patch Source: `0` illusionyy, `1` shadPS4 | `0` |
 | `datetime.source` | Update Source: `0` Google, `1` Fake Date, `2` NTP Pool, `3` Cloudflare, `4` Alibaba | `0` |
-| `datetime.auto` | Update at Startup: `0` Off, `1` On | `0` |
+| `datetime.auto` | Update at Startup: `0` Off, `1` On | `1` |
 | `video.120hz` | 120Hz for PS4 Games, PS5 only | `false` |
 | `memory.ps4_games` | Extra Memory for PS4 Games, PS5 only: gives a PS4 game all the extra direct memory the kernel allows, and more flexible memory, when it starts | `false` |
 | `power.skip_rest` | Turn Off Instead of Rest Mode | `false` |
@@ -177,7 +177,7 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `menu` | Debug Menu: `0` Off, `1` Mini Menu, `2` Full Menu | `2` |
-| `warned` | `1` once the Debug Settings warning has been shown | `0` |
+| `warned` | `1` once the Debug Settings warning has been shown | `1` |
 | `inject_shellui` | Load into ShellUI: `false` leaves ShellUI stock from the next load, without the toolbox | `true` |
 | `load_latest` | Not in the toolbox: boot a newer downloaded update (`latest.elf`) instead of the build you send; `false` boots the build you send | `true` |
 | `log_regmgr` | Log Registry Reads, PS5 only: log registry reads to the kernel log; turned off each time nexHEN loads | `false` |
@@ -191,8 +191,8 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `show_title_ids` | Show Title IDs on Home Screen | PS4 `true`, PS5 `false` |
-| `dev_panel` | Console Info Overlay | PS4 `true`, PS5 `false` |
+| `show_title_ids` | Show Title IDs on Home Screen | `false` |
+| `dev_panel` | Console Info Overlay | `false` |
 | `hide_psn_tiles` | PS4 only: Hide PSN Tiles on Home Screen | `false` |
 | `quick_menu_slot` | Not in the toolbox, PS5 only: slot of the toolbox entry in the quick menu | `0` |
 
