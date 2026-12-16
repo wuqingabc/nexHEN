@@ -208,6 +208,10 @@ void rescan_storage(bool limited) {
   for (const std::string &folder : storage_folders("pkgs"))
     walk_storage(folder, storage_packages, walk, 0);
 
+  // ludora 下载器落盘目录(/data/pkg,单数)—— 安装服务只认 /data,/data/pkg 等价
+  // /user/data/pkg,这里一并扫描
+  walk_storage(DATA_DIR "pkg", storage_packages, walk, 0);
+
   for (const char *family : {"/mnt/usb", "/mnt/ext"})
     for (int index = 0; index < 8; index++)
       walk_storage(family + std::to_string(index), storage_packages, walk, 0);

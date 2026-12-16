@@ -283,6 +283,9 @@ std::vector<PackageSource> package_sources() {
                        *key ? display_dir(root) : project, root, "folder"});
   }
 
+  sources.push_back(
+      {"ludora", display_dir(DATA_DIR "pkg"), DATA_DIR "pkg", "folder"});
+
   for (const char *family : {"usb", "ext"})
     for (int index = 0; index < 8; index++) {
       const std::string name = family + std::to_string(index);

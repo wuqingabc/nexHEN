@@ -58,7 +58,7 @@ Payloads, plugins, packages, cheats and patches are found in several places, so 
 | --- | --- | --- |
 | Payloads | `payloads`, including two levels of folders inside | PS4: `.elf`, `.self`, `.bin` · PS5: `.elf`, `.self` |
 | Plugins | `plugins` | `.prx`, `.sprx`, `.elf`, `.self` |
-| Packages | `pkgs`, plus the root of each drive and the disc (`/mnt/disc`) | `.pkg` |
+| Packages | `pkgs`, `/data/pkg`, plus the root of each drive and the disc (`/mnt/disc`) | `.pkg` |
 | Cheats | `cheats`, including the folders inside it | `.json`, `.shn`, `.mc4` |
 | Game patches | `patches`, including the folders inside it | `.xml`, `.json`, `.yml`, named by title ID or by game |
 
