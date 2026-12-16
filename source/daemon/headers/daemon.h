@@ -168,7 +168,6 @@ int reload_cheats();
 std::string cheat_list_status();
 std::string title_versions();
 std::string installed_size(const std::string &tid);
-std::vector<int> version_parts(const std::string &text);
 std::string installed_version(const std::string &tid, const char *base = "");
 bool toggle_cheat(size_t index);
 bool download_cheats(int source, const std::string &title_id = "",

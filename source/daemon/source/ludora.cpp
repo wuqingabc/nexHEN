@@ -84,42 +84,6 @@ constexpr const char *META_DIRS[] = {
     "/user/app/" LUDORA_TITLE_ID "/sce_sys/",
 };
 
-// 数值化版本比较(3.11 vs 03.11 等前导零 / 段数差异都能正确比)
-std::vector<int> version_parts(const std::string &text) {
-  std::vector<int> parts;
-  int value = -1;
-
-  for (char c : text) {
-    if (c >= '0' && c <= '9') {
-      if (value < 0)
-        value = 0;
-
-      value = value * 10 + (c - '0');
-    } else if (c == '.') {
-      if (value >= 0)
-        parts.push_back(value);
-
-      value = -1;
-    }
-  }
-
-  if (value >= 0)
-    parts.push_back(value);
-
-  return parts;
-}
-
-int version_cmp(const std::string &a, const std::string &b) {
-  std::vector<int> pa = version_parts(a);
-  std::vector<int> pb = version_parts(b);
-  size_t n = std::max(pa.size(), pb.size());
-
-  pa.resize(n);
-  pb.resize(n);
-
-  return pa < pb ? -1 : (pa > pb ? 1 : 0);
-}
-
 std::string installed_ludora_version() {
   for (const char *dir : META_DIRS) {
     std::string sfo = read_text_file(std::string(dir) + "param.sfo");

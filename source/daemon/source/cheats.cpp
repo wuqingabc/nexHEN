@@ -642,31 +642,6 @@ static bool console_cheat(const std::string &name) {
 #endif
 }
 
-std::vector<int> version_parts(const std::string &text) {
-  std::vector<int> parts;
-  int value = -1;
-
-  for (char c : text) {
-    if (c >= '0' && c <= '9') {
-      value = (value < 0 ? 0 : value) * 10 + (c - '0');
-      continue;
-    }
-
-    if (value >= 0)
-      parts.push_back(value);
-
-    value = -1;
-
-    if (c != '.')
-      return parts;
-  }
-
-  if (value >= 0)
-    parts.push_back(value);
-
-  return parts;
-}
-
 std::string installed_version(const std::string &tid, const char *base) {
   std::string meta =
       "/system_data/priv/appmeta/" + std::string(base) + tid + "/";

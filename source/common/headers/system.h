@@ -123,6 +123,50 @@ intptr_t find_symbol(pid_t pid, std::initializer_list<const char *> libraries,
 std::string clean_utf8(const std::string &text,
                        size_t limit = std::string::npos);
 std::string trim_text(const std::string &text);
+
+// 版本号拆成数字段(处理前导零 03.11 vs 3.11、段数差异 3.5 vs 3.5.1)。
+// 遇到非数字非 '.' 的字符即截断(金手指版本号常带 -ps4 之类后缀)。
+inline std::vector<int> version_parts(const std::string &text) {
+  std::vector<int> parts;
+  int value = -1;
+
+  for (char c : text) {
+    if (c >= '0' && c <= '9') {
+      value = (value < 0 ? 0 : value) * 10 + (c - '0');
+      continue;
+    }
+
+    if (value >= 0)
+      parts.push_back(value);
+
+    value = -1;
+
+    if (c != '.')
+      return parts;
+  }
+
+  if (value >= 0)
+    parts.push_back(value);
+
+  return parts;
+}
+
+// 版本比较:返回 -1(a<b) / 0(相等) / 1(a>b)。
+inline int version_cmp(const std::string &a, const std::string &b) {
+  std::vector<int> pa = version_parts(a);
+  std::vector<int> pb = version_parts(b);
+  size_t n = pa.size() > pb.size() ? pa.size() : pb.size();
+
+  pa.resize(n, 0);
+  pb.resize(n, 0);
+
+  for (size_t i = 0; i < n; ++i)
+    if (pa[i] != pb[i])
+      return pa[i] < pb[i] ? -1 : 1;
+
+  return 0;
+}
+
 std::string base_name(const std::string &full_path);
 std::string ini_line(const std::string &line);
 std::string upper_text(std::string text);

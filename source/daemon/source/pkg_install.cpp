@@ -88,6 +88,7 @@ static decltype(&sceAppInstUtilGetInstallStatus) sceAppInstUtilGetInstallStatus_
 static decltype(&sceAppInstUtilPauseInstall) sceAppInstUtilPauseInstall_f = nullptr;
 static decltype(&sceAppInstUtilResumeInstall) sceAppInstUtilResumeInstall_f = nullptr;
 static decltype(&sceAppInstUtilCancelInstall) sceAppInstUtilCancelInstall_f = nullptr;
+static int (*sceAppInstUtilAppExists_f)(const char *, int *) = nullptr;
 
 static bool is_conflict_error(uint32_t code) {
   return code == 0x80990088 || code == 0x80990015;
@@ -187,10 +188,47 @@ static bool appinst_init() {
                    (void **)&sceAppInstUtilResumeInstall_f, "resume");
   resolve_optional(handle, "sceAppInstUtilCancelInstall",
                    (void **)&sceAppInstUtilCancelInstall_f, "cancel");
+  resolve_appinst(handle, "sceAppInstUtilAppExists",
+                  (void **)&sceAppInstUtilAppExists_f);
 
   g_appinst_ready = true;
 
   return true;
+}
+
+// title_id 是否已装(sceAppInstUtilAppExists);1 已装 / 0 未装 / -1 API 不可用
+static int appinst_title_installed(const std::string &title_id) {
+  if (!sceAppInstUtilAppExists_f)
+    return -1;
+
+  int flag = 0;
+
+  return sceAppInstUtilAppExists_f(title_id.c_str(), &flag) == 0 ? flag : -1;
+}
+
+// 读已装 title 的 APP_VER(内置/扩展 × 用户/系统 appmeta + app 安装目录)
+static std::string installed_title_version(const std::string &title_id) {
+  const std::string dirs[] = {
+      "/user/appmeta/" + title_id + "/",
+      "/user/appmeta/external/" + title_id + "/",
+      "/system_data/priv/appmeta/" + title_id + "/",
+      "/system_data/priv/appmeta/external/" + title_id + "/",
+      "/user/app/" + title_id + "/sce_sys/",
+  };
+
+  for (const std::string &dir : dirs) {
+    std::string sfo = read_text_file(dir + "param.sfo");
+
+    if (sfo.empty())
+      continue;
+
+    std::string version = sfo_text(sfo, "APP_VER");
+
+    if (!version.empty())
+      return trim_text(version);
+  }
+
+  return "";
 }
 
 static int appinst_install(const std::string &uri, const std::string &name,
@@ -376,6 +414,30 @@ bool run_install(int id, const std::string &target, const std::string &label) {
 
   std::string content_id;
   bool finished = false;
+
+  // 已装且版本相同/更新则跳过,避免 BGFT 注册返回 conflict(0x80990088)。
+  // 只对本地文件做(远程 URL 读不到本地 param.sfo)。
+  if (!target.starts_with("http")) {
+    const std::string sfo = read_package_sfo(target);
+
+    if (!sfo.empty()) {
+      const std::string tid = trim_text(sfo_text(sfo, "TITLE_ID"));
+      const std::string ver = trim_text(sfo_text(
+          sfo, sfo_text(sfo, "CATEGORY") == "ac" ? "VERSION" : "APP_VER"));
+
+      if (!tid.empty() && !ver.empty() && appinst_title_installed(tid) > 0) {
+        const std::string installed = installed_title_version(tid);
+
+        if (installed.empty() || version_cmp(ver, installed) <= 0) {
+          hen_log(INFO, "[PKG] %s (%s %s) already installed, skipping",
+                  label.c_str(), tid.c_str(), ver.c_str());
+          set_state(id, QState::Done, "Already installed");
+
+          return true;
+        }
+      }
+    }
+  }
 
   int irc = appinst_install(
       remote_target(target) ? package_url(target) : target, label,
