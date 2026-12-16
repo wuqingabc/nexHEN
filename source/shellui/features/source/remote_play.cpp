@@ -16,6 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "i18n.h"
 #include "log.h"
 #include "system.h"
 #include "system_includes.h"
@@ -36,12 +37,12 @@ along with this program; see the file COPYING. If not, see
 
 void show_remote_play(MonoObject *scene, MonoObject *) {
   show_message_dialog(
-      scene, "Remote Play",
-      "Remote Play is unlocked each time " NAME " loads.\n\nTo pair a "
-      "device, open Settings > Remote Play Connection Settings > Add Device "
-      "and enter the code shown there in your Remote Play app. The user's "
-      "account has to be activated first.",
-      "OK");
+      scene, tr("Remote Play"),
+      tr("Remote Play is unlocked each time " NAME " loads.\n\nTo pair a "
+         "device, open Settings > Remote Play Connection Settings > Add Device "
+         "and enter the code shown there in your Remote Play app. The user's "
+         "account has to be activated first."),
+      tr("OK"));
 }
 
 #endif
@@ -202,6 +203,9 @@ void *confirm_thread(void *) {
 }
 
 void report(MonoObject *element, const char *row, const char *toast) {
+  row = tr(row);
+  toast = tr(toast);
+
   if (element && set_property_value(element, "SecondTitle",
                                     mono_string_new(Root_Domain, row))) {
     MonoRoot manager(get_property_object(mono_object_get_class(element),
@@ -256,9 +260,9 @@ void show_remote_play(MonoObject *, MonoObject *element) {
 
   char row[160], toast[160];
 
-  snprintf(row, sizeof(row), "Code %04u %04u   Account ID %s", pin / 10000,
+  snprintf(row, sizeof(row), tr("Code %04u %04u   Account ID %s"), pin / 10000,
            pin % 10000, base64(account).c_str());
-  snprintf(toast, sizeof(toast), "Remote Play code %04u %04u", pin / 10000,
+  snprintf(toast, sizeof(toast), tr("Remote Play code %04u %04u"), pin / 10000,
            pin % 10000);
 
   report(element, row, toast);

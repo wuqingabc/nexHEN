@@ -21,6 +21,7 @@ along with this program; see the file COPYING. If not, see
 #endif
 
 #include "globals.h"
+#include "i18n.h"
 #include "log.h"
 #include "process.h"
 #include "sdk_defs.h"
@@ -461,6 +462,8 @@ void block_updates() {
 int notify(const char *format, ...) {
   char message[1024];
   va_list args;
+
+  format = tr(format);
 
   va_start(args, format);
   vsnprintf(message, sizeof(message), format, args);

@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #ifdef __ORBIS__
 
 #include "config.h"
+#include "i18n.h"
 #include "ipc.h"
 #include "log.h"
 #include "sdk_defs.h"
@@ -124,7 +125,7 @@ void *shellui_worker(void *argument) {
     if (welcome_pending && home_finished()) {
       welcome_pending = false;
       notify_loaded(
-          (std::string("Welcome to " NAME_SYM " ") + version_name).c_str());
+          (std::string(tr("Welcome to " NAME_SYM " ")) + version_name).c_str());
     }
 
     save_settings();
