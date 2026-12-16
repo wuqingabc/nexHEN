@@ -254,14 +254,23 @@ struct PackageSource {
 std::vector<PackageSource> package_sources() {
   std::vector<PackageSource> sources;
 
-  for (const char *folder : {PKGS_DIR, DATA_DIR "pkgs"}) {
-    std::string root = folder;
+  constexpr struct {
+    const char *folder;
+    const char *key;
+  } own_sources[] = {
+      {PKGS_DIR, "hen"},
+      {DATA_DIR "pkgs", "data"},
+      {DATA_DIR "pkg", "ludora"},
+  };
+
+  for (const auto &entry : own_sources) {
+    std::string root = entry.folder;
 
     while (root.size() > 1 && root.back() == '/')
       root.pop_back();
 
     sources.push_back(
-        {sources.empty() ? "hen" : "data", display_dir(root), root, "folder"});
+        {entry.key, display_dir(root), root, "folder"});
   }
 
   for (const char *family : {"usb", "ext"})

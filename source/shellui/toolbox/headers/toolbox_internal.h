@@ -51,7 +51,8 @@ inline constexpr size_t kMaxRows = 64;
 
 inline constexpr ToolboxItem toolbox_items[] = {
     {"", "id_pkg_installer", "Package Installer", "setting_list",
-     "From /data/" NAME "/pkgs, /data/pkgs or pkgs on a drive", "package"},
+     "From /data/" NAME "/pkgs, /data/pkgs, /data/pkg or pkgs on a drive",
+     "package"},
     {"id_pkg_installer", "id_pkg_queue", "Installation Queue", "setting_list",
      "Waiting, installing and completed packages", "queue"},
     {"", "id_payloads", "Payloads", "setting_list",

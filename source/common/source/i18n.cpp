@@ -46,8 +46,8 @@ constexpr Entry kTranslations[] = {
     // Toolbox root rows.
     {"Installation Queue", "安装队列"},
     {"Waiting, installing and completed packages", "等待、安装中和已完成的软件包"},
-    {"From /data/nexHEN/pkgs, /data/pkgs or pkgs on a drive",
-     "来自 /data/nexHEN/pkgs、/data/pkgs 或驱动器上的 pkg"},
+    {"From /data/nexHEN/pkgs, /data/pkgs, /data/pkg or pkgs on a drive",
+     "来自 /data/nexHEN/pkgs、/data/pkgs、/data/pkg 或驱动器上的 pkg"},
     {"Start payloads and choose what loads with " NAME_SYM,
      "启动负载并选择随" NAME_SYM "加载的内容"},
     {"Installed Payloads", "已安装负载"},
