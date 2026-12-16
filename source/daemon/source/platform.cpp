@@ -326,8 +326,30 @@ static bool leave_marker(const std::string &text) {
          !rename(staging, CLOCK_MARKER);
 }
 
+// 设置系统时区为东八区(UTC+8)。sceRtcSetConf 前两个参数被忽略,
+// 第 3 个是 minuteswest(西分钟数,东八区为 -480),第 4 个是 dsttime(0=无夏令时)。
+static void set_beijing_timezone() {
+  static int (*set_conf)(int, int, int, int) = nullptr;
+  static bool tried = false;
+
+  if (!tried) {
+    tried = true;
+    sceKernelLoadStartModule("/system/common/lib/libSceRtc.sprx", 0, 0, 0, 0, 0);
+    intptr_t addr = find_symbol({"libSceRtc.sprx"}, "sceRtcSetConf");
+    set_conf = reinterpret_cast<int (*)(int, int, int, int)>(addr);
+
+    if (!set_conf)
+      hen_log(WARN, "[Clock] sceRtcSetConf not found; timezone unchanged");
+  }
+
+  if (set_conf)
+    set_conf(0, 0, -480, 0);
+}
+
 bool sync_clock(std::string &message) {
   std::lock_guard<std::mutex> guard(clock_mutex);
+
+  set_beijing_timezone();
 
   if (config_integer("datetime.source", SHELLUI_CLOCK_NETWORK) ==
       (int)SHELLUI_CLOCK_FAKE) {
