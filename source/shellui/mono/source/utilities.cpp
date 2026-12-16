@@ -17,6 +17,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
+#include "i18n.h"
 #include "log.h"
 #include "system.h"
 #include "system_includes.h"
@@ -81,6 +82,7 @@ MonoObject *spannable_from_text(const char *text) {
 }
 
 void ui_notify(const char *text) {
+  text = tr(text);
 #ifdef __ORBIS__
   notify_line(text);
 #endif

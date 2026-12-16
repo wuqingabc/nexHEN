@@ -25,8 +25,9 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-I18N_CPP = os.path.join(ROOT, "source/shellui/i18n/source/i18n.cpp")
+I18N_CPP = os.path.join(ROOT, "source/common/source/i18n.cpp")
 SHELLUI = os.path.join(ROOT, "source/shellui")
+SOURCE = os.path.join(ROOT, "source")
 DEFS_H = os.path.join(ROOT, "source/shellui/mono/headers/defs.h")
 TOOLBOX_H = os.path.join(ROOT, "source/shellui/toolbox/headers/toolbox_internal.h")
 
@@ -34,6 +35,7 @@ TOOLBOX_H = os.path.join(ROOT, "source/shellui/toolbox/headers/toolbox_internal.
 MACROS = {
     "NAME": "nexHEN",
     "NAME_SYM": "nexHEN◈",
+    "NOTIFY_ACTION": "\x1f",
     "SHELLUI_CLOCK_FAKE_TEXT": "2025/01/01",
     "RNPS_DUMP_DIR": "/data/nexHEN/dumps/",
 }
@@ -125,6 +127,37 @@ def find_tr_args(text):
                 depth -= 1
                 if depth == 0:
                     break
+            buf.append(c)
+            i += 1
+        arg = "".join(buf).strip()
+        line = text.count("\n", 0, m.start()) + 1
+        out.append((arg, line))
+    return out
+
+
+def find_notify_args(text):
+    """找出所有 notify(...)/ui_notify(...) 的第一个字符串实参(格式串),返回 [(实参原文, 行号)]。
+    格式串经 notify() 内部自动 tr(),故其英文原文也是需要覆盖的 msgid。"""
+    out = []
+    for m in re.finditer(r"\b(?:notify|ui_notify)\s*\(", text):
+        i = m.end()
+        n = len(text)
+        depth = 1
+        buf = []
+        while i < n and depth > 0:
+            c = text[i]
+            if c == '"':
+                content, i = _scan_string(text, i)
+                buf.append('"' + content + '"')
+                continue
+            if c == '(':
+                depth += 1
+            elif c == ')':
+                depth -= 1
+                if depth == 0:
+                    break
+            elif c == ',' and depth == 1:
+                break
             buf.append(c)
             i += 1
         arg = "".join(buf).strip()
@@ -271,7 +304,7 @@ def main():
 
     files = []
     for ext in (".cpp", ".js"):
-        for root, _, names in os.walk(SHELLUI):
+        for root, _, names in os.walk(SOURCE):
             for name in names:
                 if name.endswith(ext):
                     files.append(os.path.join(root, name))
@@ -312,6 +345,19 @@ def main():
             variants, _ = canonicalize_all(field)
             for v in variants:
                 add(v, f"{os.path.basename(TOOLBOX_H)}:{line}")
+
+    # 3) notify()/ui_notify() 格式串(notify 内部自动 tr)
+    for path in files:
+        rel = os.path.relpath(path, ROOT)
+        text = read(path)
+        for arg, line in find_notify_args(text):
+            if not arg or arg[0] != '"':
+                continue
+            variants, _ = canonicalize_all(arg)
+            for v in variants:
+                if v == "%s" or any(ord(ch) > 127 for ch in v):
+                    continue  # 纯占位符或已中文化的原文
+                add(v, f"{rel}:{line}")
 
     gaps = sorted(m for m in used if m not in table and m not in IGNORE)
     stale_keys = sorted(k for k in table if k not in used)

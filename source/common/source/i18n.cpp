@@ -18,6 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "globals.h"
 #include "sdk_defs.h"
+#include "system.h"
 #include "system_includes.h"
 
 #include "i18n.h"
@@ -409,6 +410,90 @@ constexpr Entry kTranslations[] = {
     {"Folder Name", "文件夹名称"},
     {"Remove from ", "从以下文件夹移除："},
     {"Add to Folder", "添加到文件夹"},
+
+    // Notification toasts (daemon and ShellUI).
+    {"Decryption done: %d decrypted, %d failed", "解密完成：%d 个成功，%d 个失败"},
+    {"Downloading the latest " NAME_SYM "...", "正在下载最新版 " NAME_SYM "..."},
+    {"The update download failed", "更新下载失败"},
+    {NAME_SYM " %s is available. Update it from the toolbox",
+     NAME_SYM " %s 有新版本可用。请从工具箱更新"},
+    {"Incomplete package: %s", "软件包不完整：%s"},
+    {"Install failed: %s (0x%08X)", "安装失败：%s（0x%08X）"},
+    {"Install failed: %s: %s", "安装失败：%s：%s"},
+    {"No install progress reported for %s", "%s 未报告安装进度"},
+    {"Install failed: %s", "安装失败：%s"},
+    {"Released %d drive(s)", "已释放 %d 个驱动器"},
+    {"Will mount drives when an app opens", "打开应用时将挂载驱动器"},
+    {"Found no drives to mount for %s", "没有为 %s 找到要挂载的驱动器"},
+    {"Mounted drives for %s", "已为 %s 挂载驱动器"},
+    {"Starting the update...", "正在开始更新..."},
+    {"Could not reach the time server", "无法连接时间服务器"},
+    {"Failed to start %s!", "无法启动 %s！"},
+    {"ELF Loader handoff failed; load nexHEN again",
+     "ELF Loader 交接失败；请重新加载 nexHEN"},
+    {"No foreground application found to unjail", "没有找到要解除越狱的前台应用"},
+    {"[%s] Already unjailed (PID %d)", "[%s] 已解除越狱（PID %d）"},
+    {"Could not unjail %s (PID %d)", "无法解除越狱 %s（PID %d）"},
+    {"[%s] Un-jailed (PID %d)", "[%s] 已解除越狱（PID %d）"},
+    {"No foreground application found to rejail", "没有找到要重新越狱的前台应用"},
+    {"[%s] No saved jail state (PID %d)", "[%s] 没有已保存的越狱状态（PID %d）"},
+    {"Could not restore credentials for PID %d", "无法为 PID %d 恢复凭据"},
+    {"[%s] Re-jailed (PID %d)", "[%s] 已重新越狱（PID %d）"},
+    {"%s kept restarting with its plugins loaded at start-up; they now load a "
+     "moment later",
+     "%s 因开机加载插件而反复重启；现改为稍后再加载"},
+    {"Is still reading %s, try again in a moment", "仍在读取 %s，请稍后再试"},
+    {"Could not locate %s in memory", "无法在内存中定位 %s"},
+    {"Is downloading every %s cheat; this takes a few minutes",
+     "正在下载 %s 的全部金手指；这需要几分钟"},
+    {"Needs a game running to find its cheats", "需要运行游戏才能查找金手指"},
+    {"Found cheats for %s, but none for version %s",
+     "找到了 %s 的金手指，但没有版本 %s 的"},
+    {"Downloaded %d cheat file(s) for %s", "已为 %s 下载 %d 个金手指文件"},
+    {"Could not reach %s for cheats; check the network",
+     "无法连接 %s 获取金手指；请检查网络"},
+    {"Found no %s cheats for %s", "没有找到 %s 的金手指（%s）"},
+    {"%s ran and finished", "%s 已运行并结束"},
+    {"Queued %u of %u packages", "已排队 %u/%u 个软件包"},
+    {"Queued: %s", "已排队：%s"},
+    {"Already queued: %s", "已在队列中：%s"},
+    {"Could not queue: %s", "无法排队：%s"},
+    {"The cheat download could not start", "无法开始下载金手指"},
+    {"That cheat could not be applied", "无法应用该金手指"},
+    {"There is no running app to close", "没有正在运行的应用可关闭"},
+    {"The stock fan target is not known yet", "默认风扇目标尚不可知"},
+    {"Fan target reset to %d C", "风扇目标已重置为 %d C"},
+    {"Please launch an application first!", "请先启动一个应用！"},
+    {"%s is only for %s", "%s 仅适用于 %s"},
+    {"Remote Play device paired", "远程游玩设备已配对"},
+    {"The date and time could not be set", "无法设置日期和时间"},
+    {"Date and time updated", "日期和时间已更新"},
+    {"Welcome to " NAME_SYM " ", "欢迎使用 " NAME_SYM " "},
+    {"Welcome to " NAME_SYM NOTIFY_ACTION "Open The Toolbox" NOTIFY_ACTION
+     "%s",
+     "欢迎使用 " NAME_SYM NOTIFY_ACTION "打开工具箱" NOTIFY_ACTION "%s"},
+
+    // Remote Play message dialog (PS4).
+    {"Remote Play is unlocked each time " NAME " loads.\n\nTo pair a device, "
+     "open Settings > Remote Play Connection Settings > Add Device and enter "
+     "the code shown there in your Remote Play app. The user's account has to "
+     "be activated first.",
+     "每次 " NAME " 加载时都会解锁远程游玩。\n\n要配对设备，请打开 设置 > "
+     "远程游玩连接设置 > 添加设备，然后在你的远程游玩应用中输入那里显示的代码。"
+     "用户的账户需要先激活。"},
+
+    // Remote Play reporting (PS5).
+    {"Not available on this firmware", "此固件上不可用"},
+    {"Remote Play pairing is not available on this firmware",
+     "此固件不支持远程游玩配对"},
+    {"This user's account is not activated", "此用户的账户未激活"},
+    {"Remote Play needs an activated account for this user",
+     "远程游玩需要此用户已激活的账户"},
+    {"The console would not give a pairing code", "主机无法提供配对码"},
+    {"The console would not give a Remote Play pairing code",
+     "主机无法提供远程游玩配对码"},
+    {"Code %04u %04u   Account ID %s", "码 %04u %04u   账户 ID %s"},
+    {"Remote Play code %04u %04u", "远程游玩码 %04u %04u"},
 };
 
 int console_lang() {
