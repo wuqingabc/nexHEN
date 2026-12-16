@@ -196,6 +196,19 @@ static bool appinst_init() {
   return true;
 }
 
+// title_id 必须是 9 位字母数字(PS4 title ID 形如 CUSA12345),排除路径分隔符/..
+static bool valid_title_id(const std::string &tid) {
+  if (tid.size() != 9)
+    return false;
+
+  for (char c : tid)
+    if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+          (c >= '0' && c <= '9')))
+      return false;
+
+  return true;
+}
+
 // title_id 是否已装(sceAppInstUtilAppExists);1 已装 / 0 未装 / -1 API 不可用
 static int appinst_title_installed(const std::string &title_id) {
   if (!sceAppInstUtilAppExists_f)
@@ -425,7 +438,8 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       const std::string ver = trim_text(sfo_text(
           sfo, sfo_text(sfo, "CATEGORY") == "ac" ? "VERSION" : "APP_VER"));
 
-      if (!tid.empty() && !ver.empty() && appinst_title_installed(tid) > 0) {
+      if (valid_title_id(tid) && !ver.empty() &&
+          appinst_title_installed(tid) > 0) {
         const std::string installed = installed_title_version(tid);
 
         if (installed.empty() || version_cmp(ver, installed) <= 0) {
