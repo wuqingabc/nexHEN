@@ -227,7 +227,7 @@ void append_payloads(XMLDocument &doc, XMLElement *list, bool automatic,
               : !folder.empty()
                   ? std::string(tr("No payloads found in ")) + folder
                   : std::string(tr("No payloads found in a payloads "
-                                   "folder under /data or on a drive"));
+                                   "folder under /data or on a drive")));
 }
 
 std::string storage_folder_key(const std::string &resource) {
