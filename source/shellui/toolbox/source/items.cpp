@@ -100,6 +100,9 @@ int toolbox_command(const std::string &id) {
 }
 
 bool is_toolbox_placeholder(const std::string &id) {
+  if (id.starts_with("id_ludora_dl_"))
+    return false;
+
   for (const ToolboxItem &item : toolbox_items())
     if (id == item.id)
       return !setting_bit(id) && !is_overlay_choice(id) &&

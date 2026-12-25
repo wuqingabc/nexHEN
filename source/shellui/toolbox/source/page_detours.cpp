@@ -64,6 +64,11 @@ MonoObject *resource_stream_detour(MonoObject *instance, MonoString *name) {
     }
   }
 
+  if (resource.ends_with(std::string(".") + kLudoraDownloadFile)) {
+    if (auto *stream = new_mono_xml_from_string(ludora_download_xml()))
+      return stream;
+  }
+
   if (resource.ends_with(std::string(".") + kHenDebugFile)) {
     if (auto *stream = new_mono_xml_from_string(hen_debug_xml())) {
       return stream;

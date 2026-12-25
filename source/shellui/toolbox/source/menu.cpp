@@ -51,7 +51,6 @@ constexpr LinkedPage linked_pages[] = {
     {"id_auto_payloads", "auto_payloads.xml"},
     {"id_plugins", "plugins.xml"},
     {"id_cheats", "cheats.xml"},
-    {kLudoraDownloadId, kLudoraDownloadFile},
     {"id_config", "config.xml"},
 };
 
@@ -68,6 +67,9 @@ std::string current_row_page;
 const char *linked_file(const char *id) {
   if (!strcmp(id, "id_nexhen_debug_settings"))
     return kDebugSettingsFile;
+
+  if (!strcmp(id, kLudoraDownloadId))
+    return kLudoraDownloadFile;
 
   if (!strcmp(id, "id_overlay_order"))
     return kOverlayOrderFile;
@@ -192,7 +194,6 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
                                        ? overlay_choice_value(item.id)
                                        : 0);
 #endif
-#ifdef __PROSPERO__
   if (!strcmp(item.id, "id_ludora_dl_mode")) {
     const auto policy = ludora_download_policy();
     if (policy.mode < 0) {
@@ -220,12 +221,14 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
                 std::to_string(hud.y) + "%";
     element->SetAttribute("value", preset);
     element->SetAttribute("second_title", position.c_str());
-  } else if (!strcmp(item.type, "toggle_switch")) {
-    bool show = !strcmp(item.id, "id_ludora_dl_hud") &&
-                !ludora_download_hud().hidden;
+  } else if (!strcmp(item.id, "id_ludora_dl_hud")) {
+    bool show = !ludora_download_hud().hidden;
     element->SetAttribute("value", show ? "1" : "0");
-  }
+#ifdef __PROSPERO__
+  } else if (!strcmp(item.type, "toggle_switch")) {
+    element->SetAttribute("value", "0");
 #endif
+  }
 
   append_about_page(doc, element, item.id);
 
@@ -241,8 +244,18 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
   if (!strcmp(page, "id_plugins"))
     append_plugins(doc, list);
 
-  if (!strcmp(page, "id_cheats"))
+  if (!strcmp(page, "id_cheats")) {
+#ifdef __ORBIS__
+    // Both entry points live in one PS4 document. Give the shortcut its
+    // own row ID and keep it above potentially long per-game lists.
+    const auto &downloads = item_for(kLudoraDownloadId);
+    if (*downloads.id && !*downloads.parent)
+      add_row(doc, list, "link", "id_ludora_download_game", downloads.title,
+              downloads.detail, icon_for(downloads))
+          ->SetAttribute("file", kLudoraDownloadFile);
+#endif
     append_cheats(doc, list);
+  }
 
   if (!strcmp(page, "id_patches"))
     append_patches(doc, list);
@@ -258,10 +271,10 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
                         : !strcmp(page, "id_config_overlay_colors") ? "colors"
                         : !strcmp(page, "id_system")                ? "system"
                                                                     : nullptr;
+#endif
   const auto transfer = !strcmp(page, kLudoraDownloadId)
                             ? ludora_download_transfer()
                             : LudoraDownloadTransfer{};
-#endif
 
   for (const ToolboxItem &item : toolbox_items()) {
     if (strcmp(page, item.parent))
@@ -277,7 +290,6 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
         number_setting(SHELLUI_NUMBER_DEBUG_MENU) == SHELLUI_DEBUG_MENU_OFF)
       continue;
 
-#ifdef __PROSPERO__
     if (!strcmp(item.id, "id_ludora_dl_status") &&
         transfer.action == LudoraTransferAction::Resume) {
       add_row(doc, list, item.type, item.id, "Download Paused", "", icon_for(item))
@@ -299,6 +311,7 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
       continue;
     }
 
+#ifdef __PROSPERO__
     if (tracked) {
       select_row_page(tracked);
       note_row(item.id, icon_for(item) ? kRowPitchTall : kRowPitchCompact);
@@ -441,6 +454,14 @@ std::string build_toolbox_xml() {
   return print_settings_doc(doc);
 }
 
+std::string ludora_download_xml() {
+  XMLDocument doc;
+  const auto &item = item_for(kLudoraDownloadId);
+  XMLElement *list = begin_settings_doc(doc, item.id, item.title);
+  append_page(doc, list, item.id);
+  return print_settings_doc(doc);
+}
+
 std::string hen_debug_xml() {
   XMLDocument doc;
   const ToolboxItem &item = item_for("id_debug");
@@ -462,7 +483,9 @@ bool toolbox_page_rows(const std::string &page, std::vector<ToolboxRow> &rows,
   const size_t source = strlen(kPackagePagePrefix);
   std::string xml;
 
-  if (!page.compare(0, source, kPackagePagePrefix)) {
+  if (page == kLudoraDownloadId) {
+    xml = ludora_download_xml();
+  } else if (!page.compare(0, source, kPackagePagePrefix)) {
     xml = package_source_xml(page.substr(source));
   } else if (!page.compare(0, strlen(kPluginAutoPage), kPluginAutoPage)) {
     xml = plugin_auto_xml(page.substr(strlen(kPluginAutoPage)));
@@ -525,7 +548,7 @@ bool toolbox_page_rows(const std::string &page, std::vector<ToolboxRow> &rows,
     };
 
     rows.push_back({tag, id, text("title"), text("second_title"), text("icon"),
-                    text("file"), text("confirm")});
+                    text("file"), text("confirm"), text("value")});
   }
 
   return true;

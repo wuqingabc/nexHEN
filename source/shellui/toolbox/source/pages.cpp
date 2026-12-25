@@ -339,8 +339,15 @@ static void refresh_page_rows(MonoObject *manager) {
   unsigned dropped = 0, added = 0;
   std::string first_kept;
 
+  const auto transfer_row = [](const std::string &id) {
+    return id.starts_with("id_ludora_dl_pause_") || id.starts_with("id_ludora_dl_resume_");
+  };
   for (const auto &id : live) {
     if (id.empty() || id[0] == '_')
+      continue;
+    // A PS4 scene can expose list choices alongside the top-level rows.
+    // Only the task-specific button is replaced while downloading.
+    if (page == kLudoraDownloadId && !transfer_row(id))
       continue;
 
     bool wanted = false;
@@ -372,8 +379,13 @@ static void refresh_page_rows(MonoObject *manager) {
                                         element.get(), "Data")
                                   : nullptr);
 
+      const bool value_changed = page == kLudoraDownloadId && !row.value.empty() &&
+                                 element.get() && get_property_value(element.get(), "Value") != row.value;
+      if (value_changed)
+        set_property_value(element.get(), "Value", mono_string_new(Root_Domain, row.value.c_str()));
+
       if (data.get() &&
-          (get_property_value(data.get(), "Title") != row.title ||
+          (value_changed || get_property_value(data.get(), "Title") != row.title ||
            get_property_value(data.get(), "SecondTitle") != row.second_title)) {
         set_property_value(data.get(), "Title",
                            mono_string_new(Root_Domain, row.title.c_str()));
@@ -441,11 +453,14 @@ static void refresh_page_rows(MonoObject *manager) {
   if ((dropped || added || reseated) && !focus.empty())
     if (MonoClass *focus_to = find_method_class(manager, "FocusTo", 1)) {
       const auto final_rows = page_row_ids(scene.get());
-      const std::string target = std::find(final_rows.begin(), final_rows.end(),
-                                           focus) != final_rows.end()
-                                     ? focus
-                                 : final_rows.empty() ? std::string()
-                                                      : final_rows.front();
+      std::string target = focus;
+      if (std::find(final_rows.begin(), final_rows.end(), focus) == final_rows.end()) {
+        target = final_rows.empty() ? std::string() : final_rows.front();
+        if (page == kLudoraDownloadId && !final_rows.empty()) {
+          const auto next = std::find_if(final_rows.begin(), final_rows.end(), transfer_row);
+          target = next != final_rows.end() ? *next : "id_ludora_dl_mode";
+        }
+      }
 
       if (!target.empty())
         Invoke<void>(pui_img, focus_to, manager, "FocusTo",
@@ -585,13 +600,24 @@ void sync_footer_hints() {
   if (!manager.get())
     return;
 
+  const std::string page = current_page_id(manager.get());
+  const bool download_pending = ludora_download_command_pending();
+  if (page == kLudoraDownloadId) {
+    static auto next = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    if (!download_pending && (refresh || now >= next)) {
+      refresh_page_rows(manager.get());
+      next = now + std::chrono::milliseconds(500);
+    }
+    return;
+  }
+
   if (refresh) {
     refresh_page_rows(manager.get());
     return;
   }
 
   static std::string shown;
-  const std::string page = current_page_id(manager.get());
 
   static unsigned packages_seen;
   static auto next_package_scan = std::chrono::steady_clock::now();

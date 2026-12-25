@@ -16,11 +16,8 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
-// Ludora download panel: read the download service's control channel and
-// forward speed / pause / resume / restore commands. The control channel is a
-// small POSIX shared-memory block with a stable name across UI versions
-// (Ludora keeps the frame channel version-isolated but the control ABI fixed),
-// so this ShellUI code can talk to the service without knowing its version.
+// Both consoles use the same control layout. Only the backing store and
+// the PS5 legacy JSON fallback differ. All job execution stays in Ludora.
 
 #include "globals.h"
 #include "json.h"
@@ -49,9 +46,13 @@ namespace {
 // match the C service exactly; the plain types plus __atomic_*_n builtins keep
 // the same layout as the service's C _Atomic fields. The control channel name
 // is stable across UI versions (the frame channel is version-isolated).
+#ifdef __ORBIS__
+constexpr const char *kControlFile = "/data/ludora/download-service/ps4-panel-v1.ctl";
+#else
 constexpr const char *kControlShm = "/ldps5bg248ctl";
 constexpr const char *kHudFile = "/data/ludora/ps5/background-hud.json";
 constexpr const char *kHudPosition = "/data/ludora/ps5/hud-position.json";
+#endif
 constexpr int kHudPresetCount = LudoraDownloadHud::custom_position;
 constexpr uint64_t kHudPreviewPending = UINT64_MAX;
 
@@ -127,14 +128,23 @@ bool fresh(uint64_t stamp, uint64_t age_ms) {
 }
 
 ld_bg_controls *open_controls(size_t *mapping_size = nullptr) {
+#ifdef __ORBIS__
+  int fd = open(kControlFile, O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+#else
   int fd = shm_open(kControlShm, O_RDWR, 0600);
+#endif
   if (fd < 0)
     return nullptr;
 
   struct stat st;
   void *v = MAP_FAILED;
   size_t size = sizeof(ld_bg_controls);
+#ifdef __ORBIS__
+  if (!fstat(fd, &st) && S_ISREG(st.st_mode) && !(st.st_mode & 0077) &&
+      st.st_size == (off_t)sizeof(ld_bg_controls_with_stages)) {
+#else
   if (!fstat(fd, &st) && st.st_size >= (off_t)size) {
+#endif
     if (mapping_size) {
       if (st.st_size >= (off_t)sizeof(ld_bg_controls_with_stages))
         size = sizeof(ld_bg_controls_with_stages);
@@ -192,7 +202,13 @@ bool queue_command(ld_bg_controls *c, int cmd, uint64_t argument) {
   const uint64_t now = now_ms();
   if (!send_command(c, cmd, argument, now))
     return false;
-  g_pending = {__atomic_load_n(&c->request, __ATOMIC_ACQUIRE), now + 2300,
+  uint64_t timeout = 2300;
+#ifdef __ORBIS__
+  // The daemon checks resume eligibility asynchronously before acknowledging.
+  if (cmd == BG_RESUME)
+    timeout = 20000;
+#endif
+  g_pending = {__atomic_load_n(&c->request, __ATOMIC_ACQUIRE), now + timeout,
                now + 100, cmd, cmd == BG_RESTORE || cmd < BG_MODE_COUNT ||
                                    (cmd >= BG_TIMED_FIRST && cmd < BG_TIMED_END)};
   return true;
@@ -334,6 +350,9 @@ std::string read_progress() {
   if (read_service_progress(text))
     return text;
 
+#ifdef __ORBIS__
+  return {};
+#else
   int fd = open(kHudFile, O_RDONLY);
   if (fd < 0) {
     const int error = errno;
@@ -375,6 +394,7 @@ std::string read_progress() {
   }
   return format_progress(doc["done"].get<uint64_t>(), doc["total"].get<uint64_t>(),
                          doc["bps"].get<uint64_t>(), stage, volume, volumes);
+#endif
 }
 
 int download_choice(std::string_view id, std::string_view value,
@@ -395,6 +415,7 @@ int download_choice(std::string_view id, std::string_view value,
   return option == options.end() ? -1 : (int)(option - options.begin());
 }
 
+#ifdef __PROSPERO__
 bool save_hud_position(const LudoraDownloadHud &hud) {
   char buf[128];
   int len = snprintf(buf, sizeof(buf),
@@ -423,6 +444,7 @@ bool save_hud_position(const LudoraDownloadHud &hud) {
   unlink(temp.c_str());
   return false;
 }
+#endif
 
 bool change_hud_position(const std::string &id, const std::string &value) {
   LudoraDownloadHud hud = ludora_download_hud();
@@ -458,6 +480,12 @@ bool change_hud_position(const std::string &id, const std::string &value) {
     hud.x = 0;
     hud.y = 100;
   } else if (id == "id_ludora_dl_hud_preview") {
+#ifdef __ORBIS__
+    if (ludora_download_policy().mode < 0) {
+      notify("%s", tr("Download service unavailable"));
+      return true;
+    }
+#endif
     if (hud.hidden)
       notify("%s", tr("Enable the download overlay before previewing it"));
     else {
@@ -482,11 +510,15 @@ bool change_hud_position(const std::string &id, const std::string &value) {
     munmap(c, size);
   }
 
+#ifdef __ORBIS__
+  notify("%s", tr("Download service unavailable"));
+#else
   // Older services do not accept HUD commands. Preserve their local save path.
   if (!save_hud_position(hud))
     notify("%s", tr("Save the overlay settings in Ludora or update the download service"));
   else if (hud.hidden)
     __atomic_store_n(&g_hud_preview_until, 0, __ATOMIC_RELEASE);
+#endif
   return true;
 }
 
@@ -628,6 +660,12 @@ bool ludora_download_command_pending() {
   int result = -1;
   int cap = 0;
   if (ld_bg_controls *c = open_controls()) {
+#ifdef __ORBIS__
+    if (!fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000) ||
+        __atomic_load_n(&c->request, __ATOMIC_ACQUIRE) != g_pending.request)
+      result = 0;
+    else
+#endif
     if (__atomic_load_n(&c->reply, __ATOMIC_ACQUIRE) == g_pending.request) {
       result = __atomic_load_n(&c->result, __ATOMIC_ACQUIRE);
       cap = __atomic_load_n(&c->cap, __ATOMIC_ACQUIRE);
@@ -663,10 +701,13 @@ bool ludora_download_command_pending() {
 // Live status text for the download status row, or an empty string.
 std::string ludora_download_status() { return read_progress(); }
 
+bool ludora_download_preview_active() {
+  return now_ms() < __atomic_load_n(&g_hud_preview_until, __ATOMIC_ACQUIRE);
+}
+
 std::string ludora_download_hud_text(bool allow_preview) {
   std::string progress = read_progress();
-  if (allow_preview && progress.empty() &&
-      now_ms() < __atomic_load_n(&g_hud_preview_until, __ATOMIC_ACQUIRE))
+  if (allow_preview && progress.empty() && ludora_download_preview_active())
     return tr("Download Overlay Preview");
   return progress;
 }
@@ -698,6 +739,7 @@ LudoraDownloadHud ludora_download_hud() {
       return {x, y, (settings & (1u << 16)) != 0};
   }
 
+#ifdef __PROSPERO__
   char buf[512];
   int fd = open(kHudPosition, O_RDONLY);
   if (fd < 0)
@@ -718,5 +760,6 @@ LudoraDownloadHud ludora_download_hud() {
     hud.y = y->get<int>();
   if (hidden != doc.end())
     hud.hidden = *hidden == 1 || *hidden == true;
+#endif
   return hud;
 }
