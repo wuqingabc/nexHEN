@@ -36,9 +36,9 @@ along with this program; see the file COPYING. If not, see
 #define UPDATE_URL                                                             \
   "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/nexhen-update/" NAME \
   "-" PLATFORM_NAME ".elf"
-#define NIGHTLY_URL                                                            \
-  "https://nightly.link/ItsJokerZz/nexHEN/workflows/build.yml/nightly/" NAME   \
-  "-" PLATFORM_NAME ".zip"
+/* 鲁哆啦 fork:不发布 nightly 通道,nightly 与 release 同指 Ludora COS 稳定对象,
+ * 避免自更新仍去 GitHub nightly.link(真机无法直达 GitHub,ECONNREFUSED)。 */
+#define NIGHTLY_URL UPDATE_URL
 
 struct IpcListeners {
   int network = -1;
