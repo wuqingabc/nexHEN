@@ -172,3 +172,4 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 - 控制通道 shm:`/ldps5bg248ctl`(跨 UI 版本稳定,帧通道才是版本隔离的)
 - `ld_bg_controls` 结构:4×uint64(heartbeat/target/expected/issued) + 2×uint(request/reply) + 6×int(mode/action/command/result/cap/scene),共 64 字节
 - 档位:auto/full/balanced/game/online = 0..4;暂停/继续/恢复 = 5/6/7;定时档首值 8
+- **时钟域(双端已核验一致,勿混)**:控制通道 `heartbeat/issued` 用 `CLOCK_MONOTONIC` 毫秒(nexHEN `now_ms()` == 服务 `mono_ms()`);`background-hud.json` 的 `at` 用 `time(NULL)` epoch 秒(nexHEN `read_progress` 用 `time(nullptr)` 比对)。两者不可互换,曾因混用判 stale。
