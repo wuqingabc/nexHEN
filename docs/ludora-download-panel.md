@@ -163,8 +163,8 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 
 ### 待办(依赖发布/PS4 后端)
 
-- **真机验证**:真机 pldmgr repo 目录 elf 已替换为 build 220(sha256 `075194fbf8dc…` 已回读核验,meta.json `filename`/`checksum` 闭合;`slot_resolve` 读本地 repo elf 而非 COS url),待重启走 autoload 后长按 Share 呼出 → 下载 section → 调档/暂停实测。
-- **正式发布(分发给其他用户)**:COS 版本化对象 + `payloads.json` 同步 + 自更新通道,另行走 pldmgr 发布链。
+- **真机验证**:✅ 已正式发布 build 220 到生产(COS `nexHEN-PS5-075194fbf8dc.elf` + `payloads.json` 同步,公网回读 sha256 核验一致)。待真机重启走 autoload 后长按 Share 呼出 → 下载 section → 调档/暂停实测。
+- 🔴 **为什么必须走发布、不能直接替换 elf**:`nexhen` 是 repo 槽,开机时 pldmgr 的 `ludora_bootstrap.c::slot_repo_installed()` 会把落盘 checksum 与官方 `payloads.json` 比对,**不一致就重新下载覆盖**(`[LUDORA] check nexhen: checksum changed … -> re-download`)。直接替换 elf + 改 meta.json 会在重启时被回滚 —— 已踩坑,勿再走捷径。
 - **PS4 端开放**:等 ludora-ps4 完成「StoreJob 迁 itemz-daemon」并暴露 IPC 后,去掉 download.xml 根节点的 `console="ps5"`,补 PS4 端控制通道对接。
 
 ### 关键 ABI 契约(实现时固定,勿漂移)
