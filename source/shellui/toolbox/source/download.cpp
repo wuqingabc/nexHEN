@@ -67,9 +67,18 @@ enum {
 };
 constexpr unsigned kHudSettingsValid = 1u << 31;
 constexpr unsigned kHudProgressSupported = 1u << 30;
+constexpr unsigned kHudStagesSupported = 1u << 29;
+constexpr unsigned kDurationSupported = 1u << 28;
+enum : unsigned {
+  LD_HUD_TRANSFER = 0, LD_HUD_VERIFY = 1, LD_HUD_INSPECT = 2,
+  LD_HUD_LINK = 3, LD_HUD_RETRY = 4, LD_HUD_EXTRACT = 5,
+  LD_HUD_INSTALL = 6, LD_HUD_FINISH = 7, LD_HUD_STORAGE = 8, LD_HUD_REPLAY = 9,
+  LD_HUD_EXTRACT_CHECK = 10
+};
 
-// Duration chosen in this ShellUI session, applied to the next non-auto speed.
-static int g_duration = 0;
+// Only an unsubmitted selection is local. The applied duration belongs to Ludora.
+static int g_duration = -1;
+static int g_duration_origin = -1;
 static uint64_t g_hud_preview_until;
 
 struct PendingCommand {
@@ -97,8 +106,13 @@ struct ld_bg_controls_with_progress {
   ld_bg_controls_with_hud hud;
   uint64_t hud_at, hud_done, hud_total, hud_bps;
 };
+struct ld_bg_controls_with_stages {
+  ld_bg_controls_with_progress progress;
+  unsigned hud_stage, hud_volume, hud_volumes;
+};
 static_assert(offsetof(ld_bg_controls_with_hud, hud_settings) == 64);
 static_assert(offsetof(ld_bg_controls_with_progress, hud_at) == 72);
+static_assert(offsetof(ld_bg_controls_with_stages, hud_stage) == 104);
 
 uint64_t now_ms() {
   struct timespec ts;
@@ -122,7 +136,9 @@ ld_bg_controls *open_controls(size_t *mapping_size = nullptr) {
   size_t size = sizeof(ld_bg_controls);
   if (!fstat(fd, &st) && st.st_size >= (off_t)size) {
     if (mapping_size) {
-      if (st.st_size >= (off_t)sizeof(ld_bg_controls_with_progress))
+      if (st.st_size >= (off_t)sizeof(ld_bg_controls_with_stages))
+        size = sizeof(ld_bg_controls_with_stages);
+      else if (st.st_size >= (off_t)sizeof(ld_bg_controls_with_progress))
         size = sizeof(ld_bg_controls_with_progress);
       else if (st.st_size >= (off_t)sizeof(ld_bg_controls_with_hud))
         size = sizeof(ld_bg_controls_with_hud);
@@ -177,24 +193,95 @@ bool queue_command(ld_bg_controls *c, int cmd, uint64_t argument) {
   if (!send_command(c, cmd, argument, now))
     return false;
   g_pending = {__atomic_load_n(&c->request, __ATOMIC_ACQUIRE), now + 2300,
-               now + 100, cmd, cmd == BG_RESTORE};
+               now + 100, cmd, cmd == BG_RESTORE || cmd < BG_MODE_COUNT ||
+                                   (cmd >= BG_TIMED_FIRST && cmd < BG_TIMED_END)};
   return true;
 }
 
-std::string format_progress(uint64_t done, uint64_t total, uint64_t bps) {
+std::string format_progress(uint64_t done, uint64_t total, uint64_t bps,
+                            unsigned stage = LD_HUD_TRANSFER, unsigned volume = 0,
+                            unsigned volumes = 0) {
   if (total && done > total)
     return "";
 
   char text[128];
+  // Never display transfer throughput for local processing or system installs.
+  if (stage == LD_HUD_FINISH)
+    return tr("Finalizing downloaded files");
+  if (stage == LD_HUD_EXTRACT_CHECK)
+    return tr("Checking extraction checkpoint");
+  if (stage == LD_HUD_REPLAY)
+    return tr("Resuming extraction");
+  if (stage == LD_HUD_EXTRACT || stage == LD_HUD_INSTALL || stage == LD_HUD_STORAGE) {
+    if (stage == LD_HUD_EXTRACT && !total)
+      return tr("Preparing to extract");
+    if (total && done == total && stage != LD_HUD_STORAGE)
+      return stage == LD_HUD_EXTRACT ? tr("Verifying extracted files") : tr("Finishing installation");
+    const char *label = stage == LD_HUD_EXTRACT ? tr("Extracting") :
+                        stage == LD_HUD_INSTALL ? tr("Installing") : tr("Writing and verifying");
+    if (!total || done == total)
+      return label;
+    int percent = std::min(99, (int)(100.0L * done / total));
+    snprintf(text, sizeof(text), "%s %d%%", label, percent);
+    return text;
+  }
+  const bool multi = volumes > 1 && volume > 0 && volume <= volumes;
+  const char *part = nullptr;
+  switch (stage) {
+  case LD_HUD_VERIFY:
+    if (!multi)
+      return tr("Verifying download");
+    part = tr("Verifying part %u of %u");
+    break;
+  case LD_HUD_INSPECT:
+    if (!multi)
+      return tr("Checking downloaded files");
+    part = tr("Checking part %u of %u");
+    break;
+  case LD_HUD_LINK:
+    if (!multi)
+      return tr("Getting download link");
+    part = tr("Preparing part %u of %u");
+    break;
+  case LD_HUD_RETRY:
+    return tr("Waiting to retry download");
+  }
+  if (part) {
+    snprintf(text, sizeof(text), part, volume, volumes);
+    return text;
+  }
+
+  char amount[48];
   if (total) {
     int percent = std::min(999, (int)(1000.0 * done / total));
-    snprintf(text, sizeof(text), "DL %.1f%%  %.1f MB/s", percent / 10.0,
-             bps / 1000000.0);
+    if (percent % 10)
+      snprintf(amount, sizeof(amount), "%d.%d%%", percent / 10, percent % 10);
+    else
+      snprintf(amount, sizeof(amount), "%d%%", percent / 10);
+    snprintf(text, sizeof(text), "%s %s", tr("Download progress"), amount);
+  } else if (done) {
+    if (done >= 1000000000)
+      snprintf(amount, sizeof(amount), "%.2f GB", done / 1e9);
+    else if (done >= 1000000)
+      snprintf(amount, sizeof(amount), "%.1f MB", done / 1e6);
+    else if (done >= 1000)
+      snprintf(amount, sizeof(amount), "%llu KB", (unsigned long long)(done / 1000));
+    else
+      snprintf(amount, sizeof(amount), "%u B", (unsigned)done);
+    snprintf(text, sizeof(text), "%s %s", tr("Downloaded"), amount);
   } else {
-    snprintf(text, sizeof(text), "DL %.1f MB  %.1f MB/s", done / 1000000.0,
-             bps / 1000000.0);
+    snprintf(text, sizeof(text), "%s", tr("Preparing download"));
   }
-  return text;
+  if (!bps)
+    return text;
+  char rate[48];
+  if (bps < 1000)
+    snprintf(rate, sizeof(rate), " · %u B/s", (unsigned)bps);
+  else if (bps < 1000000)
+    snprintf(rate, sizeof(rate), " · %u KB/s", (unsigned)((bps + 500) / 1000));
+  else
+    snprintf(rate, sizeof(rate), " · %.1f MB/s", bps / 1e6);
+  return std::string(text) + rate;
 }
 
 // A service with the progress extension is authoritative, including idle state.
@@ -203,11 +290,15 @@ bool read_service_progress(std::string &text) {
   ld_bg_controls *c = open_controls(&size);
   if (!c)
     return false;
+  const unsigned settings = read_owner_hud_settings(c, size);
   const bool available = size >= sizeof(ld_bg_controls_with_progress) &&
-                         (read_owner_hud_settings(c, size) & kHudProgressSupported) &&
+                         (settings & kHudProgressSupported) &&
                          fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000);
+  bool coherent = false;
   if (available) {
     auto *ext = reinterpret_cast<ld_bg_controls_with_progress *>(c);
+    const bool stages = size >= sizeof(ld_bg_controls_with_stages) &&
+                        (settings & kHudStagesSupported);
     for (int attempt = 0; attempt < 3; ++attempt) {
       const unsigned seq = __atomic_load_n(&ext->hud.hud_progress_seq, __ATOMIC_SEQ_CST);
       if (seq & 1)
@@ -216,15 +307,25 @@ bool read_service_progress(std::string &text) {
       const auto done = __atomic_load_n(&ext->hud_done, __ATOMIC_SEQ_CST);
       const auto total = __atomic_load_n(&ext->hud_total, __ATOMIC_SEQ_CST);
       const auto bps = __atomic_load_n(&ext->hud_bps, __ATOMIC_SEQ_CST);
+      unsigned stage = LD_HUD_TRANSFER, volume = 0, volumes = 0;
+      if (stages) {
+        auto *v = reinterpret_cast<ld_bg_controls_with_stages *>(c);
+        stage = __atomic_load_n(&v->hud_stage, __ATOMIC_SEQ_CST);
+        volume = __atomic_load_n(&v->hud_volume, __ATOMIC_SEQ_CST);
+        volumes = __atomic_load_n(&v->hud_volumes, __ATOMIC_SEQ_CST);
+      }
       if (seq != __atomic_load_n(&ext->hud.hud_progress_seq, __ATOMIC_SEQ_CST))
         continue;
+      coherent = true;
       if (fresh(at, 5000))
-        text = format_progress(done, total, bps);
+        text = format_progress(done, total, bps, stage, volume, volumes);
       break;
     }
   }
   munmap(c, size);
-  return available;
+  // Only a consistent snapshot can say the task is idle. A concurrent write
+  // can still fall back to a fresh file without reviving a paused download.
+  return coherent;
 }
 
 // Older services publish progress through the JSON file instead of shared memory.
@@ -262,8 +363,18 @@ std::string read_progress() {
   if (now < 5 || at < (uint64_t)(now - 4) || at > (uint64_t)(now + 1))
     return "";
 
+  unsigned stage = LD_HUD_TRANSFER, volume = 0, volumes = 0;
+  if (doc.contains("stage") || doc.contains("volume") || doc.contains("volumes")) {
+    for (const char *key : {"stage", "volume", "volumes"})
+      if (!doc.contains(key) || !doc[key].is_number_unsigned() ||
+          doc[key].get<uint64_t>() > UINT32_MAX)
+        return "";
+    stage = doc["stage"].get<unsigned>();
+    volume = doc["volume"].get<unsigned>();
+    volumes = doc["volumes"].get<unsigned>();
+  }
   return format_progress(doc["done"].get<uint64_t>(), doc["total"].get<uint64_t>(),
-                         doc["bps"].get<uint64_t>());
+                         doc["bps"].get<uint64_t>(), stage, volume, volumes);
 }
 
 int download_choice(std::string_view id, std::string_view value,
@@ -397,7 +508,29 @@ LudoraDownloadPolicy ludora_download_policy() {
   return policy;
 }
 
-int ludora_download_duration() { return g_duration; }
+// Include mode so a policy change in Ludora supersedes an old menu draft.
+static int applied_policy() {
+  size_t size = 0;
+  ld_bg_controls *c = open_controls(&size);
+  if (!c)
+    return -1;
+  int result = -1;
+  if (fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000)) {
+    const unsigned settings = read_owner_hud_settings(c, size);
+    const int mode = __atomic_load_n(&c->mode, __ATOMIC_ACQUIRE);
+    if ((settings & kDurationSupported) && mode >= BG_AUTO && mode < BG_MODE_COUNT)
+      result = (mode << 2) | ((settings >> 17) & 3);
+  }
+  munmap(c, size);
+  return result;
+}
+
+int ludora_download_duration() {
+  const int applied = applied_policy();
+  if (g_duration >= 0 && !g_pending.request && applied >= 0 && applied != g_duration_origin)
+    g_duration = -1;
+  return g_duration >= 0 ? g_duration : applied < 0 ? 0 : applied & 3;
+}
 
 LudoraDownloadTransfer ludora_download_transfer() {
   ld_bg_controls *c = open_controls();
@@ -428,6 +561,7 @@ bool ludora_download_action(const std::string &id, const std::string &value) {
                                  {"auto", "15", "30", "60"});
   if (duration >= 0) {
     g_duration = duration;
+    g_duration_origin = applied_policy();
     g_pending.reset_duration_on_success = false;
     return true;
   }
@@ -464,7 +598,7 @@ bool ludora_download_action(const std::string &id, const std::string &value) {
   }
 
   if (mode >= 0)
-    command = timed_command(mode, g_duration);
+    command = timed_command(mode, ludora_download_duration());
 
   bool sent = false;
   if (ld_bg_controls *c = open_controls()) {
@@ -505,7 +639,9 @@ bool ludora_download_command_pending() {
 
   if (result > 0) {
     if (g_pending.reset_duration_on_success)
-      g_duration = 0;
+      g_duration = -1;
+    else if (g_duration >= 0 && g_pending.command < BG_HUD_POSITION)
+      g_duration_origin = applied_policy();
     if (g_pending.command >= BG_HUD_POSITION) {
       if (ludora_download_hud().hidden)
         __atomic_store_n(&g_hud_preview_until, 0, __ATOMIC_RELEASE);

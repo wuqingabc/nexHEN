@@ -34,7 +34,7 @@ along with this program; see the file COPYING. If not, see
     <button id="id_ludora_dl_pause" title="Pause Download" detail="Pause the current transfer; manual resume only"/>
     <button id="id_ludora_dl_resume" title="Resume Download"/>
     <button id="id_ludora_dl_restore" title="Restore Default" detail="End the temporary limit and restore the default speed mode"/>
-    <toggle_switch id="id_ludora_dl_hud" title="Show Download Overlay" detail="A read-only speed line drawn over the game"/>
+    <toggle_switch id="id_ludora_dl_hud" title="Show Download Overlay" detail="Show download, verification, extraction and installation progress in games"/>
     <list id="id_ludora_dl_hud_position" title="Download Overlay Position">
       <list_item id="id_ludora_dl_hud_position_tl" title="Top Left"/>
       <list_item id="id_ludora_dl_hud_position_tc" title="Top Center"/>
