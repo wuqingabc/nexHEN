@@ -212,9 +212,13 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
     element->SetAttribute("value", ludora_download_duration());
   } else if (!strcmp(item.id, "id_ludora_dl_hud_position")) {
     const LudoraDownloadHud hud = ludora_download_hud();
-    std::string position = "X " + std::to_string(hud.x) + "% · Y " +
-                           std::to_string(hud.y) + "%";
-    element->SetAttribute("value", hud.preset());
+    const int preset = hud.preset();
+    std::string position;
+    if (preset == LudoraDownloadHud::custom_position)
+      position = std::string(tr("Custom Position")) + " · ";
+    position += "X " + std::to_string(hud.x) + "% · Y " +
+                std::to_string(hud.y) + "%";
+    element->SetAttribute("value", preset);
     element->SetAttribute("second_title", position.c_str());
   } else if (!strcmp(item.type, "toggle_switch")) {
     bool show = !strcmp(item.id, "id_ludora_dl_hud") &&
@@ -254,9 +258,9 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
                         : !strcmp(page, "id_config_overlay_colors") ? "colors"
                         : !strcmp(page, "id_system")                ? "system"
                                                                     : nullptr;
-  const auto download_action = !strcmp(page, kLudoraDownloadId)
-                                   ? ludora_download_transfer_action()
-                                   : LudoraTransferAction::None;
+  const auto transfer = !strcmp(page, kLudoraDownloadId)
+                            ? ludora_download_transfer()
+                            : LudoraDownloadTransfer{};
 #endif
 
   for (const ToolboxItem &item : toolbox_items()) {
@@ -274,11 +278,26 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
       continue;
 
 #ifdef __PROSPERO__
-    if ((!strcmp(item.id, "id_ludora_dl_pause") &&
-         download_action != LudoraTransferAction::Pause) ||
-        (!strcmp(item.id, "id_ludora_dl_resume") &&
-         download_action != LudoraTransferAction::Resume))
+    if (!strcmp(item.id, "id_ludora_dl_status") &&
+        transfer.action == LudoraTransferAction::Resume) {
+      add_row(doc, list, item.type, item.id, "Download Paused", "", icon_for(item))
+          ->SetAttribute("second_title", "");
       continue;
+    }
+
+    const bool pause = !strcmp(item.id, "id_ludora_dl_pause");
+    const bool resume = !strcmp(item.id, "id_ludora_dl_resume");
+    if (pause || resume) {
+      if (transfer.target &&
+          transfer.action == (pause ? LudoraTransferAction::Pause
+                                    : LudoraTransferAction::Resume)) {
+        const std::string id = std::string(item.id) + "_" +
+                               std::to_string(transfer.target);
+        add_row(doc, list, item.type, id, item_title(item), item_detail(item),
+                icon_for(item));
+      }
+      continue;
+    }
 
     if (tracked) {
       select_row_page(tracked);

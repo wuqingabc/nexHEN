@@ -119,11 +119,17 @@ int ludora_download_duration();
 bool ludora_download_action(const std::string &id, const std::string &value);
 bool ludora_download_command_pending();
 std::string ludora_download_status();
-std::string ludora_download_hud_text();
+std::string ludora_download_hud_text(bool allow_preview);
+void ludora_download_hud_presented();
 enum class LudoraTransferAction { None, Pause, Resume };
-LudoraTransferAction ludora_download_transfer_action();
+struct LudoraDownloadTransfer {
+  LudoraTransferAction action = LudoraTransferAction::None;
+  uint64_t target = 0;
+};
+LudoraDownloadTransfer ludora_download_transfer();
 
 struct LudoraDownloadHud {
+  static constexpr int custom_position = 6;
   int x = 0;
   int y = 100;
   bool hidden = false;

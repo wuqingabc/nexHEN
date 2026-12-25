@@ -17,7 +17,7 @@ along with this program; see the file COPYING. If not, see
 -->
 <toolbox>
   <setting_list id="id_ludora_download" title="Ludora Task Downloads" detail="Download speed and the in-game overlay" icon="download" console="ps5">
-    <label id="id_ludora_dl_status" title="No active download" detail="Open Ludora to start a download, then manage its speed here"/>
+    <label id="id_ludora_dl_status" title="No active download" detail="Open Ludora to manage download tasks"/>
     <list id="id_ludora_dl_duration" title="Duration" detail="Choose the duration before applying a speed mode">
       <list_item id="id_ludora_dl_duration_auto" title="Auto"/>
       <list_item id="id_ludora_dl_duration_15" title="15 minutes"/>
@@ -42,7 +42,7 @@ along with this program; see the file COPYING. If not, see
       <list_item id="id_ludora_dl_hud_position_bl" title="Bottom Left"/>
       <list_item id="id_ludora_dl_hud_position_bc" title="Bottom Center"/>
       <list_item id="id_ludora_dl_hud_position_br" title="Bottom Right"/>
-      <list_item id="id_ludora_dl_hud_position_custom" title="Custom Position"/>
+      <list_item id="id_ludora_dl_hud_position_keep" title="Keep Current Position"/>
     </list>
     <button id="id_ludora_dl_hud_left" title="Move Left" detail="Move the download overlay by 1%"/>
     <button id="id_ludora_dl_hud_right" title="Move Right" detail="Move the download overlay by 1%"/>
