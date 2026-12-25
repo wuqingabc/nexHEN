@@ -32,6 +32,5 @@ along with this program; see the file COPYING. If not, see
       <list_item id="id_config_cheats_source_onionhen" title="OnionHEN"/>
       <list_item id="id_config_cheats_source_shadps4" title="shadPS4"/>
     </list>
-    <include file="download.xml"/>
   </setting_list>
 </toolbox>
