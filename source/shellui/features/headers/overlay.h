@@ -93,9 +93,7 @@ std::string net_text(int code);
 std::string system_name_text();
 MonoObject *scene_root(const char *path);
 
-#ifdef __PROSPERO__
 void remove_named(MonoObject *root, const char *name);
-#endif
 
 std::string console_ip_address();
 

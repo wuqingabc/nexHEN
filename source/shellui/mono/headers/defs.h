@@ -514,6 +514,9 @@ inline constexpr const char *Sysinfo = "SystemSoftwareVersionInfo";
 inline constexpr const char *update_prompt_text =
     "Download and install the latest " NAME " update?";
 
+inline constexpr const char *kLudoraDownloadFile = "ludora_download.xml";
+inline constexpr const char *kLudoraDownloadId = "id_ludora_download";
+
 #ifdef __PROSPERO__
 inline const char *SettingsPage_dec = "SettingPage";
 inline const char *SettingsPlugin_dec = "SettingsPlugin";
@@ -545,8 +548,6 @@ inline const char *plugins_settings_xml =
     "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins.plugins.xml";
 inline const char *cheats_settings_xml =
     "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins.cheats.xml";
-inline constexpr const char *kLudoraDownloadFile = "ludora_download.xml";
-inline constexpr const char *kLudoraDownloadId = "id_ludora_download";
 inline constexpr const char *kLudoraDownloadPage = "ludora_download";
 inline const char *ludora_download_settings_xml =
     "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins."

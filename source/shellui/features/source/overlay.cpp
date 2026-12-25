@@ -426,7 +426,6 @@ uint32_t game_root;
 uint32_t game_panel;
 uint32_t game_accent;
 
-#ifdef __PROSPERO__
 constexpr const char *kDownloadHudPanel = "id_ludora_download_hud_panel";
 constexpr const char *kDownloadHudLabel = "id_ludora_download_hud_text";
 uint32_t download_hud_root;
@@ -440,7 +439,6 @@ void clear_download_hud() {
   release_handle(&download_hud_root);
   download_hud_text.clear();
 }
-#endif
 
 struct Row {
   uint32_t caption;
@@ -601,8 +599,6 @@ void place(MonoClass *klass, uint32_t handle, float x, float y) {
 }
 }
 
-#ifdef __PROSPERO__
-
 void remove_named(MonoObject *root, const char *name) {
   for (int pass = 0; pass < 4; pass++) {
     MonoObject *child =
@@ -615,8 +611,6 @@ void remove_named(MonoObject *root, const char *name) {
     Invoke<void>(pui_img, widget_class(), child, "RemoveFromParent");
   }
 }
-
-#endif
 
 const char *overlay_row_title(unsigned row) {
   return row < kReadingCount ? overlay_items[row].name : "";
@@ -880,19 +874,12 @@ void sample_overlay(time_t now) {
 }
 
 void remove_game_overlay() {
-#ifdef __PROSPERO__
   if (!game_root && !download_hud_root)
     return;
-#else
-  if (!game_root)
-    return;
-#endif
   MonoRoot root(scene_root("Game"));
 
-#ifdef __PROSPERO__
   if (download_hud_root)
     clear_download_hud();
-#endif
   if (game_root)
     forget_widgets(root.get() && handle_target(game_root) == root.get());
 }
@@ -956,7 +943,6 @@ float safe_area_ratio() {
   return ratio;
 }
 
-#ifdef __PROSPERO__
 namespace {
 float download_hud_axis(float extent, float size, float safe, int percent) {
   const float inset = extent * (1.0f - safe) / 2.0f + kMargin;
@@ -980,8 +966,18 @@ void update_download_hud(MonoObject *root) {
     return;
   }
 
-  const bool preview_visible = Get_Property<bool>(widget_class(), root, "Visible") &&
-                               !settings_page_open();
+  bool preview_visible = ludora_download_preview_active() &&
+                         Get_Property<bool>(widget_class(), root, "Visible");
+#ifdef __ORBIS__
+  if (preview_visible) {
+    MonoRoot manager(app_singleton("Sce.Vsh.ShellUI.Settings.Core", "UIManager"));
+    if (manager.get() && get_property_object(mono_object_get_class(manager.get()),
+                                             manager.get(), "CurrentScene"))
+      preview_visible = false;
+  }
+#else
+  preview_visible = preview_visible && !settings_page_open();
+#endif
   const std::string text = ludora_download_hud_text(preview_visible);
   const auto settings = text.empty() ? LudoraDownloadHud{} : ludora_download_hud();
   if (text.empty() || settings.hidden) {
@@ -1040,7 +1036,6 @@ void update_download_hud(MonoObject *root) {
     ludora_download_hud_presented();
 }
 } // namespace
-#endif
 
 void update_game_overlay() {
   OverlaySettings settings = overlay_settings();
@@ -1048,9 +1043,7 @@ void update_game_overlay() {
 
   MonoRoot root(scene_root("Game"));
 
-#ifdef __PROSPERO__
   update_download_hud(root.get());
-#endif
 
   if ((options & SHELLUI_OPTION_GAME) && fps_headset(running_app()))
     options &= ~(uint64_t)SHELLUI_OPTION_GAME;

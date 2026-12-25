@@ -120,6 +120,7 @@ bool ludora_download_action(const std::string &id, const std::string &value);
 bool ludora_download_command_pending();
 std::string ludora_download_status();
 std::string ludora_download_hud_text(bool allow_preview);
+bool ludora_download_preview_active();
 void ludora_download_hud_presented();
 enum class LudoraTransferAction { None, Pause, Resume };
 struct LudoraDownloadTransfer {
@@ -140,10 +141,11 @@ LudoraDownloadHud ludora_download_hud();
 #ifdef __ORBIS__
 
 struct ToolboxRow {
-  std::string tag, id, title, second_title, icon, file, confirm;
+  std::string tag, id, title, second_title, icon, file, confirm, value;
 };
 
 std::string build_toolbox_xml();
+std::string ludora_download_xml();
 std::string hen_debug_xml();
 std::string settings_root_xml(const std::string &stock);
 bool toolbox_page_rows(const std::string &page, std::vector<ToolboxRow> &rows,

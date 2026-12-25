@@ -16,7 +16,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <setting_list id="id_ludora_download" title="Ludora Task Downloads" detail="Download speed and the in-game overlay" icon="download" console="ps5">
+  <setting_list id="id_ludora_download" title="Ludora Task Downloads" detail="Download speed and the in-game overlay" icon="download">
     <label id="id_ludora_dl_status" title="No active download" detail="Open Ludora to manage download tasks"/>
     <list id="id_ludora_dl_duration" title="Duration" detail="Choose the duration before applying a speed mode">
       <list_item id="id_ludora_dl_duration_auto" title="Auto"/>

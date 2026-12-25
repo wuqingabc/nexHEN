@@ -38,64 +38,20 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 - **daemon 通信**:`ipc.h` 定义 nexHEN daemon 协议(端口 9028/9030,`LIST` 查状态、`ACTION` 发操作)。
   这**不是**鲁哆啦下载服务的通道,见 §4。
 
-## 3. 下载面板 section 设计
+## 3. 下载页与游戏浮层
 
-在 toolbox 新增一个「下载」section,承载当前下载任务的速度档位、暂停/继续、浮层开关。产品语义
-与 PS5 端已验证的六档/临时档/恢复策略保持一致(见 ludora-ps5 `client/include/ld_bg_policy.h`)。
+PS4 和 PS5 共用 [download.xml](../source/shellui/toolbox/xml/download.xml)。中文名称为「鲁哆啦任务下载」。PS4 默认长按 Share 进入「金手指与补丁」页，下载入口排在游戏项目之前。将长按改为打开工具箱时，首页也有入口。两条链接使用不同的行 ID，共用同一份下载页。
 
-```text
-下载面板(nexHEN toolbox 新 section)
-├─ 当前任务行        「↓ 42%  2.9 MB/s」  (实时刷新,无任务则隐藏/占位)
-├─ 档位(单选)        智能(默认)/ 全速 / 均衡 8 / 游戏优先 3 / 联机优先 1
-├─ 暂停 / 继续        (仅可暂停的传输;解压/安装不可强停)
-├─ 临时档时长         自动 / 15 / 30 / 60 分钟
-├─ 浮层开关           显示下载浮层(隐藏后继续下载,重开恢复位置)
-└─ 立即恢复默认        结束本次临时限速
-```
+| 操作 | 行为 |
+| --- | --- |
+| 下载速度 | 先选自动、15、30 或 60 分钟，再选择智能、全速、均衡、游戏优先或联机优先。实际限速和已应用时长来自服务 |
+| 恢复默认 | 结束临时档，恢复鲁哆啦中保存的默认档 |
+| 暂停或继续 | 按钮绑定当前任务的临时标识。任务变化后重新选取。待确认、解压与安装阶段不显示控制按钮 |
+| 显示下载浮层 | 独立于性能浮层。隐藏不暂停任务。无活动任务时隐藏进度 |
+| 浮层位置 | 六个预设位置，支持横纵坐标每次 1% 微调。重置回左下角 |
+| 预览下载浮层 | 关闭设置并回到可见游戏场景后开始计时，共 8 秒。实际任务进度优先 |
 
-### 3.1 XML 骨架(两端共用)
-
-`toolbox.xml` 增加 `<include file="download.xml"/>`(放在 `id_install_ludora` 附近,即工具箱根列表)。
-
-`download.xml` 的 `id` 前缀统一 `id_ludora_dl_*`,避免与既有 id 冲突:
-
-```xml
-<toolbox>
-  <setting_list id="id_ludora_download" title="Download" detail="Download speed and overlay" icon="download">
-    <message id="id_ludora_dl_status" title="…" detail="…"/>          <!-- 实时进度/速度,§4 对接 -->
-    <list id="id_ludora_dl_mode" title="Speed" detail="…">
-      <list_item id="id_ludora_dl_mode_auto" title="Smart"/>
-      <list_item id="id_ludora_dl_mode_full" title="Full"/>
-      <list_item id="id_ludora_dl_mode_balanced" title="Balanced"/>
-      <list_item id="id_ludora_dl_mode_game" title="Game first"/>
-      <list_item id="id_ludora_dl_mode_online" title="Online first"/>
-    </list>
-    <button id="id_ludora_dl_toggle" title="Pause" detail="…" when="game"/>   <!-- 暂停/继续 二态,§4 -->
-    <list id="id_ludora_dl_duration" title="Duration" detail="…">
-      <list_item id="id_ludora_dl_duration_auto" title="Auto"/>
-      <list_item id="id_ludora_dl_duration_15" title="15 min"/>
-      <list_item id="id_ludora_dl_duration_30" title="30 min"/>
-      <list_item id="id_ludora_dl_duration_60" title="60 min"/>
-    </list>
-    <button id="id_ludora_dl_hud" title="Overlay" detail="…"/>          <!-- 浮层开关,§4 -->
-    <button id="id_ludora_dl_restore" title="Restore default" detail="…"/>
-  </setting_list>
-</toolbox>
-```
-
-> 实际 title/detail 用 `tr()` 包裹后进 `kTranslations`;上表英文是 msgid 占位。
-
-### 3.2 平台差异(用 console 属性)
-
-| 行 | PS4 | PS5 |
-|---|---|---|
-| 档位 list_item | 档位枚举值映射到 daemon StoreJob 的速率上限 | 映射到 `ld_bg_policy` 的 mode |
-| 暂停/继续 | `console` 两端都有,但按钮文案/二态由 §4 的 handler 决定 | 同左 |
-| 浮层开关 | PS4 若无跨游戏浮层能力,此行 `console="ps5"` 或标注「应用内预览」 | 有,接 `ld_bg_control` 的 hud 开关 |
-
-## 4. 下载服务对接(两端差异的本质)
-
-鲁哆啦下载服务在两端形态不同,这是集成的主要工作量:
+## 4. 下载服务对接
 
 ### 4.1 PS5 —— 独立下载服务进程 + 共享内存
 
@@ -103,45 +59,35 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 - 控制通道是**共享内存** `ld_bg_control`(见 ludora-ps5 `client/include/ld_bg_control.h`):
   - `ld_bg_controls` 结构含 `heartbeat/target/expected/issued/request/reply/mode/action/command/result/cap/scene`
   - 读档位/场景用 `ld_bg_controls_open(0)` + 原子读
-  - 发调速命令用 `ld_bg_send(c, cmd, target, now)`,命令 `BG_PAUSE/BG_RESUME/BG_RESTORE` + 六档
+  - 发调速命令用 `ld_bg_send(c, cmd, target, now)`,命令 `BG_PAUSE/BG_RESUME/BG_RESTORE` + 五档
     `BG_AUTO/BG_FULL/BG_BALANCED/BG_GAME_FIRST/BG_ONLINE` + 定时档 `ld_bg_timed_command`
-  - 实时进度/速度读 `/data/ludora/ps5/background-hud.json`(字段 `v/at/done/total/bps`,约 5 秒过期)
+  - 新服务通过扩展控制块发布实时进度、阶段和浮层设置。旧服务兼容 `background-hud.json` 与 `hud-position.json`。
 - **注意**:nexHEN 的 ShellUI 进程与鲁哆啦下载服务是不同进程,共享内存名要一致
   (`LD_BG_SHM "ctl"` 见 `ld_bg_control.h` 的 `LD_BG_CONTROLS` 宏)。ShellUI 沙箱无 `/data`,读
   hud json 需走 `/user/data/…` 映射或让 daemon 代读。
 
-### 4.2 PS4 —— itemz-daemon 的 StoreJob
+### 4.2 PS4 的 Itemzflow daemon
 
-- PS4 端鲁哆啦下载的**执行权目前在前台 Util 线程**,尚未迁到常驻执行端(见
-  ludora-ps4 `docs/research/2026-12-25-ps5-background-download-to-ps4.md`)。
-- 下载面板要对接后台任务,**前提是先把 StoreJob 迁到 itemz-daemon**(那份文档的 §3 迁移清单)。
-- 迁完后,nexHEN toolbox 的下载面板通过 **nexHEN daemon IPC**(`ipc.h`,端口 9028)与 itemz-daemon
-  通信,或复用鲁哆啦已有的 daemon 通信经验(itemz-daemon 的 `net.cpp` / `ipc_client.hpp`)。
-- **对齐顺序**:PS4 端先完成「StoreJob 迁到 daemon」,再做「nexHEN 下载面板对接 daemon」;两者解耦,
-  前者是后者的前置。
+需要配套使用 ludora-ps4 的 `feat/ps4-background-download` 分支及更新后的 0143 补丁，构建时启用 `NF_PS4_BACKGROUND_DOWNLOAD`。下载、校验、解压、BGFT 安装和订单处理均由 Itemzflow 原有队列执行。面板只查询状态并发送有限的控制命令。
 
-## 5. 对齐实现清单
+- daemon 取得服务锁后创建 `/data/ludora/download-service/ps4-panel-v1.ctl`，权限为 0600。两端通过 `MAP_SHARED` 映射同一文件。重启时 daemon 原子替换文件，旧映射不再生效。浮层坐标与开关独立保存在同目录的 `hud` 文件。
+- 当前台用户与任务归属一致、已加载且处于工作态时，daemon 每 200 毫秒更新心跳。PS4 菜单每 500 毫秒刷新行内容和控件选值。心跳超过 5 秒即停止显示旧任务。另按采样时间清除过期速率。
+- 只公开进度、阶段、分卷号、速度、策略、浮层设置和临时任务标识。任务标识由 daemon 私下关联到本地任务、订单和商品。PS4 服务不公开订单号、标题、URL、令牌或路径。
+- 传输优先于本地处理，同类按创建顺序选择。暂停与继续复用原有命令。继续前异步检查现有策略，等待时继续发布进度。需要输入家长 PIN 时请在鲁哆啦内继续。
+- 旧版或未运行的 daemon 会显示「下载服务当前不可用」。PS4 不读取 PS5 的旧版 JSON 文件。
 
-### nexHEN 侧(本文仓库)
+## 5. 宿主回归
 
-- [x] `toolbox.xml` 加 `<include file="download.xml"/>`
-- [x] 新建 `xml/download.xml`,按 §3.1 骨架 + §3.2 平台差异
-- [x] i18n:`kTranslations` 补下载面板全部 msgid 的 zh 翻译
-- [x] C++ handler:读 `ld_bg_control`(PS5)/ daemon IPC(PS4)、发调速命令、刷新 status 行
-- [ ] 快捷入口:quick menu(`quick_menu.cpp` 的 `quickmenu_entries`)加「下载」直达(可选,暂未实现)
+在 nexHEN 根目录运行以下命令，将第一个参数指向已应用补丁的 ludora-ps4 工作树。
 
-### ludora-ps4 侧
+```sh
+python3 tools/test-ps4-download-panel.py /path/to/ludora-ps4
+python3 tools/check-i18n-gaps.py
+```
 
-- [ ] **前置**:按 `2026-12-25-ps5-background-download-to-ps4.md` §3 把 StoreJob 迁到 itemz-daemon
-- [ ] 提供 daemon 侧下载状态/控制的 IPC 接口(供 nexHEN 下载面板查询档位、发调速)
-- [ ] PS4 端「应用编号/空桌面返回值」用于智能档场景识别,需真机重测(PS5 的返回值不适用)
+联测编译实际面板、渲染、映射和 daemon 会话代码。用内存控件模拟游戏画面，用模拟队列和策略查询验证命令回执、慢查询、任务切换、用户切换、待机、服务重启、隐藏与预览。PS4 的任务选择和进度字段另由 `bash scripts/run-host-tests.sh -k ps4_download_toolbox` 验证。
 
-### ludora-ps5 侧
-
-- [ ] 确认 `ld_bg_control` 共享内存名与 ShellUI 进程可访问(§4.1 的 `/user/data` 映射问题)
-- [x] ProsperoMenu 宿主残留已彻底移除(`prospero/` 目录、`probes/downloadmenu/`、borrow-map 登记、相关文档均已删除);正式路径切到 nexHEN toolbox
-
-## 6. 验收
+## 6. 真机验收
 
 - PS5 + PS4 分别真机:长按 Share 呼出 nexHEN toolbox → 下载 section → 调档/暂停/继续实时生效,
   与鲁哆啦应用内下载中心数值一致(同一 revision 下字节/百分比/速率一致)。
@@ -151,25 +97,18 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 
 ---
 
-## 7. 实现状态(2026-12-25 更新)
+## 7. 发布及兼容性
 
-### 已完成(nexHEN 侧)
+PS4 的源码联调与宿主回归已完成。真机上仍要确认 ShellUI 对映射文件的访问、游戏场景显示、待机唤醒和真实任务进度。不能用宿主回归替代设备验收。
 
-- `xml/download.xml`:下载面板 section(六档/暂停继续/时长/恢复默认/浮层开关/状态行),**当前整个 section 加 `console="ps5"`**(PS4 端后台下载就绪前隐藏)。
-- `source/shellui/toolbox/source/download.cpp`:对接层——读 `/ldps5bg248ctl` 共享内存、发调速/暂停/恢复命令、读 `background-hud.json` 实时进度、读写 `hud-position.json` 浮层开关。
-- 接线:PS4 `settings_press_detour` + PS5 `on_press_detour` 都分发 `id_ludora_dl_*` 到 download.cpp。
-- i18n:23 个 msgid 中文翻译入 `kTranslations`。
-- 双平台构建通过(PS5 build 220 / PS4 build 138),独立审计通过(ABI 逐字节一致、内存安全、无 i18n 重复)。
-
-### 待办(依赖发布/PS4 后端)
+### PS5 既有发布记录
 
 - **真机验证**:✅ 已正式发布 build 220 到生产(COS `nexHEN-PS5-075194fbf8dc.elf` + `payloads.json` 同步,公网回读 sha256 核验一致)。待真机重启走 autoload 后长按 Share 呼出 → 下载 section → 调档/暂停实测。
 - 🔴 **为什么必须走发布、不能直接替换 elf**:`nexhen` 是 repo 槽,开机时 pldmgr 的 `ludora_bootstrap.c::slot_repo_installed()` 会把落盘 checksum 与官方 `payloads.json` 比对,**不一致就重新下载覆盖**(`[LUDORA] check nexhen: checksum changed … -> re-download`)。直接替换 elf + 改 meta.json 会在重启时被回滚 —— 已踩坑,勿再走捷径。
-- **PS4 端开放**:等 ludora-ps4 完成「StoreJob 迁 itemz-daemon」并暴露 IPC 后,去掉 download.xml 根节点的 `console="ps5"`,补 PS4 端控制通道对接。
 
-### 关键 ABI 契约(实现时固定,勿漂移)
+### 关键 ABI 契约
 
-- 控制通道 shm:`/ldps5bg248ctl`(跨 UI 版本稳定,帧通道才是版本隔离的)
-- `ld_bg_controls` 结构:4×uint64(heartbeat/target/expected/issued) + 2×uint(request/reply) + 6×int(mode/action/command/result/cap/scene),共 64 字节
-- 档位:auto/full/balanced/game/online = 0..4;暂停/继续/恢复 = 5/6/7;定时档首值 8
-- **时钟域(双端已核验一致,勿混)**:控制通道 `heartbeat/issued` 用 `CLOCK_MONOTONIC` 毫秒(nexHEN `now_ms()` == 服务 `mono_ms()`);`background-hud.json` 的 `at` 用 `time(NULL)` epoch 秒(nexHEN `read_progress` 用 `time(nullptr)` 比对)。两者不可互换,曾因混用判 stale。
+- PS5 的共享内存名为 `/ldps5bg248ctl`。PS4 使用 §4.2 的独立映射。基础段长 64 字节。PS4 需要完整的 120 字节布局。
+- 偏移 64 为浮层设置，68 为进度序列，72 为进度时间，104 为阶段。读取前后必须是相同的偶数序列。进度时间为 0 表示没有活动任务。
+- 速度为 0 到 4，暂停、继续、恢复分别为 5、6、7。8 到 19 为带时长的速度档。20 到 27 对应预设、显示、隐藏、切换和四个方向。
+- `heartbeat`、`issued` 和 `hud_at` 均为 `CLOCK_MONOTONIC` 毫秒。只有 PS5 旧版 JSON 的 `at` 使用 Unix 时间秒。
