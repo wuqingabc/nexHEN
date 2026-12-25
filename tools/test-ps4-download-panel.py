@@ -26,6 +26,21 @@ for row in xml.iter():
 assert ET.parse(ui / "toolbox/xml/toolbox.xml").find("include[@file='download.xml']") is not None
 menu = (ui / "toolbox/source/menu.cpp").read_text()
 assert '"id_ludora_download_game"' in menu and 'return kLudoraDownloadFile;' in menu
+# Both versions put the download link after the game rows and the shared XML
+# entries. PS4 needs its own row ID since both links share one document.
+game = menu[menu.index("void append_page("):menu.index("void add_hen_debug_section(")]
+assert (game.index("append_cheats(doc, list)") < game.index("for (const ToolboxItem &item")
+        < game.index('"id_ludora_download_game"') < game.index("append_item(doc, list, downloads,")), \
+    "Share must follow PS5 game tools order"
+assert "Game Tools" in menu[menu.index("std::string item_title"):menu.index("std::string item_detail")]
+cheats = (ui / "toolbox/source/cheats.cpp").read_text()
+title = cheats[cheats.index("std::string cheat_page_title()"):].partition("\n}")[0]
+assert 'tr("Game Tools")' in title and "#if" not in title
+for running in (True, False):
+    rows = ET.parse(ui / "toolbox/xml/cheats.xml").find("setting_list")
+    visible = [r.get("id") for r in rows if r.get("when") in (None, "game" if running else "no_game")]
+    assert visible == ["id_patches", "id_dl_cheats" if running else "id_dl_all_cheats", "id_config_cheats_source"]
+assert game.count('item_for(kLudoraDownloadId)') == 1
 assert 'ludora_download_xml()' in (ui / "toolbox/source/page_detours.cpp").read_text()
 assert 'page == kLudoraDownloadId' in (ui / "toolbox/source/pages.cpp").read_text()
 assert {i.get("id") for i in xml.findall(".//button")} >= {
@@ -79,6 +94,8 @@ toolbox::View observed;
 toolbox::View toolbox::current_job() { return observed; }
 bool integer(const Json &j, const char *key) { return j.contains(key) && j[key].is_number_integer(); }
 constexpr char default_path[] = "default";
+constexpr char hud_path[] = "hud";
+toolbox::Hud saved_hud;
 void sample_rate(int64_t now) { effective = policy.sample(Scene::game, now); }
 Json dispatch(const std::string &action, const Json &args) {
     assert(args.at("local") == observed.local && args.at("job") == observed.server &&
@@ -274,11 +291,24 @@ int main() {
         session.tick(*other);
         completed(true);
         assert(saved == 50 && ludora_download_hud().x == 50);
+        assert(saved_hud.encode() == 50);
+        // A write from the app must appear in the Share menu, and a stale
+        // app edit must never overwrite a newer gameplay change.
+        assert(execute("policy", {{"hud", 25699}, {"expected_hud", 50}}).at("ok") == true);
+        session.tick(*other);
+        assert(saved == 25699 && ludora_download_hud().x == 99 && ludora_download_hud().y == 100);
+        assert(ludora_download_action("id_ludora_dl_hud_left", ""));
+        session.tick(*other);
+        completed(true);
+        assert(saved == 25698 && saved_hud.encode() == 25698);
+        assert(execute("policy", {{"hud", 0}, {"expected_hud", 25699}}).at("ok") == false);
+        assert(execute("policy", {{"hud", 101}, {"expected_hud", 25698}}).at("ok") == false);
+        assert(saved == 25698 && saved_hud.encode() == 25698);
         other->issued = 1;
         other->command = Hide;
         ++other->request;
         session.tick(*other);
-        assert(!other->result && saved == 50);
+        assert(!other->result && saved == 25698);
     }
     assert(!munmap(other, sizeof(*other)) && !munmap(w, sizeof(*w)));
     assert(!truncate(nf_bg::panel_path, 64));

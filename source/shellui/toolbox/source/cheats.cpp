@@ -93,10 +93,10 @@ void append_cheats(XMLDocument &doc, XMLElement *list) {
 #ifdef __PROSPERO__
   cheat_tab_files.clear();
   cheat_enabled_ids.clear();
+#endif
 
   if (!running)
     return;
-#endif
 
   const std::vector<CheatRow> rows = cheat_rows();
   const std::vector<std::string> files = cheat_files(rows);
@@ -161,13 +161,8 @@ bool step_cheat_tab(int direction) {
 std::string cheat_page_title() {
   std::string tid = running_title_id();
 
-#ifdef __PROSPERO__
   std::string title = std::string(NAME_SYM) + " " + tr("Game Tools");
   return tid.empty() ? title : title + " - " + tid;
-#else
-  return tid.empty() ? std::string(NAME_SYM) + tr(" Cheats & Patches")
-                     : std::string(NAME_SYM) + tr(" Cheats & Patches - ") + tid;
-#endif
 }
 
 #ifdef __ORBIS__

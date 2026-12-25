@@ -40,7 +40,9 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 
 ## 3. 下载页与游戏浮层
 
-PS4 和 PS5 共用 [download.xml](../source/shellui/toolbox/xml/download.xml)。中文名称为「鲁哆啦任务下载」。PS4 默认长按 Share 进入「金手指与补丁」页，下载入口排在游戏项目之前。将长按改为打开工具箱时，首页也有入口。两条链接使用不同的行 ID，共用同一份下载页。
+PS4 和 PS5 共用 [download.xml](../source/shellui/toolbox/xml/download.xml)。中文名称为「鲁哆啦任务下载」。PS4 与 PS5 默认长按 Share 进入「游戏工具」。游戏项目、补丁、下载金手指和金手指来源之后是「鲁哆啦任务下载」。将长按改为打开工具箱时，首页也有入口。两条链接使用不同的行 ID，共用同一份下载页。
+
+PS4 后台下载版也可从「设置 → 下载 → 下载速度与浮层」进入。用 L1 / R1 切换「下载速度」「默认与恢复」「游戏浮层」，按左右键调整时长或位置，确认保存。游戏内长按 Share 由 nexHEN 处理。两个入口共用 Itemzflow 保存的开关和坐标。
 
 | 操作 | 行为 |
 | --- | --- |
@@ -68,7 +70,7 @@ PS4 和 PS5 共用 [download.xml](../source/shellui/toolbox/xml/download.xml)。
 
 ### 4.2 PS4 的 Itemzflow daemon
 
-需要配套使用 ludora-ps4 的 `feat/ps4-background-download` 分支及更新后的 0143 补丁，构建时启用 `NF_PS4_BACKGROUND_DOWNLOAD`。下载、校验、解压、BGFT 安装和订单处理均由 Itemzflow 原有队列执行。面板只查询状态并发送有限的控制命令。
+需要配套使用 ludora-ps4 主分支的 0143 补丁，构建时启用 `NF_PS4_BACKGROUND_DOWNLOAD`。下载、校验、解压、BGFT 安装和订单处理均由 Itemzflow 原有队列执行。面板只查询状态并发送有限的控制命令。
 
 - daemon 取得服务锁后创建 `/data/ludora/download-service/ps4-panel-v1.ctl`，权限为 0600。两端通过 `MAP_SHARED` 映射同一文件。重启时 daemon 原子替换文件，旧映射不再生效。浮层坐标与开关独立保存在同目录的 `hud` 文件。
 - 当前台用户与任务归属一致、已加载且处于工作态时，daemon 每 200 毫秒更新心跳。PS4 菜单每 500 毫秒刷新行内容和控件选值。心跳超过 5 秒即停止显示旧任务。另按采样时间清除过期速率。

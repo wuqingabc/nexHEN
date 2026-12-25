@@ -102,10 +102,8 @@ std::string item_title(const ToolboxItem &item) {
   if (!strcmp(item.id, "id_install_ludora"))
     return ludora_app_installed() ? "Check Ludora Update" : "Install Ludora";
 
-#ifdef __PROSPERO__
   if (!strcmp(item.id, "id_cheats"))
     return "Game Tools";
-#endif
 
   return item.title;
 }
@@ -135,7 +133,7 @@ static void set_confirm(XMLElement *element, const char *text) {
 }
 
 void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
-                 int &list_value) {
+                 int &list_value, const char *row_id = nullptr) {
   if (!strcmp(item.id, "id_ludora_dl_status")) {
     std::string status = ludora_download_status();
 
@@ -160,7 +158,8 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
               file    ? "link"
               : gated ? "button"
                       : item.type,
-              item.id, item_title(item), item_detail(item), icon_for(item));
+              row_id ? row_id : item.id, item_title(item), item_detail(item),
+              icon_for(item));
 
   if (file) {
     element->SetAttribute("file", file);
@@ -244,18 +243,8 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
   if (!strcmp(page, "id_plugins"))
     append_plugins(doc, list);
 
-  if (!strcmp(page, "id_cheats")) {
-#ifdef __ORBIS__
-    // Both entry points live in one PS4 document. Give the shortcut its
-    // own row ID and keep it above potentially long per-game lists.
-    const auto &downloads = item_for(kLudoraDownloadId);
-    if (*downloads.id && !*downloads.parent)
-      add_row(doc, list, "link", "id_ludora_download_game", downloads.title,
-              downloads.detail, icon_for(downloads))
-          ->SetAttribute("file", kLudoraDownloadFile);
-#endif
+  if (!strcmp(page, "id_cheats"))
     append_cheats(doc, list);
-  }
 
   if (!strcmp(page, "id_patches"))
     append_patches(doc, list);
@@ -324,14 +313,19 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
   if (!strcmp(page, "id_pkg_installer"))
     append_packages(doc, list);
 
-#ifdef __PROSPERO__
+  // Both platforms finish Game Tools with the same download link. The
+  // PS4 toolbox also embeds this page, so its second link needs a unique ID.
   if (!strcmp(page, "id_cheats")) {
-    // Share can go directly to Game Tools or open the toolbox home.
     const ToolboxItem &downloads = item_for(kLudoraDownloadId);
-    if (*downloads.id && !*downloads.parent)
-      append_item(doc, list, downloads, list_value);
-  }
+    if (*downloads.id && !*downloads.parent) {
+#ifdef __ORBIS__
+      const char *row_id = "id_ludora_download_game";
+#else
+      const char *row_id = downloads.id;
 #endif
+      append_item(doc, list, downloads, list_value, row_id);
+    }
+  }
 
 #ifdef __ORBIS__
   if (!strcmp(page, "id_auto_payloads") || !strcmp(page, "id_plugins") ||
