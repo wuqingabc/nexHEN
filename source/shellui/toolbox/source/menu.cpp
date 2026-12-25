@@ -51,6 +51,7 @@ constexpr LinkedPage linked_pages[] = {
     {"id_auto_payloads", "auto_payloads.xml"},
     {"id_plugins", "plugins.xml"},
     {"id_cheats", "cheats.xml"},
+    {kLudoraDownloadId, kLudoraDownloadFile},
     {"id_config", "config.xml"},
 };
 
@@ -106,13 +107,6 @@ std::string item_detail(const ToolboxItem &item) {
   if (!strcmp(item.id, "id_config_fan_reset"))
     return fan_reset_text();
 
-  if (!strcmp(item.id, "id_ludora_dl_status")) {
-    std::string status = ludora_download_status();
-    if (!status.empty())
-      return status;
-    return item.detail;
-  }
-
 #ifdef __ORBIS__
   std::string text;
 
@@ -135,6 +129,15 @@ static void set_confirm(XMLElement *element, const char *text) {
 
 void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
                  int &list_value) {
+  if (!strcmp(item.id, "id_ludora_dl_status")) {
+    std::string status = ludora_download_status();
+
+    if (!status.empty()) {
+      add_label(doc, list, item.id, status);
+      return;
+    }
+  }
+
   const char *file = linked_file(item.id);
   bool section = !strcmp(item.type, "setting_list");
   bool dropdown = !strcmp(item.type, "list");
@@ -558,6 +561,11 @@ void generate_cheats_xml(std::string &xml_string, bool shortcut) {
   build_page(xml_string, "id_cheats",
              shortcut ? "id_debug_settings" : "id_cheats",
              cheat_page_title().c_str());
+}
+
+void generate_ludora_download_xml(std::string &xml_string) {
+  build_page(xml_string, kLudoraDownloadId, kLudoraDownloadId,
+             item_for(kLudoraDownloadId).title);
 }
 
 void generate_config_xml(std::string &xml_string) {

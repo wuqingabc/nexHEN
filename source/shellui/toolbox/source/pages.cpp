@@ -885,6 +885,9 @@ static bool page_resource_for(const std::string &page, const char **file,
   } else if (page == "cheats") {
     *file = "cheats.xml";
     *root = "id_cheats";
+  } else if (page == "ludora_download") {
+    *file = kLudoraDownloadFile;
+    *root = kLudoraDownloadId;
   } else if (page == "overlay_order") {
     *file = kOverlayOrderFile;
     *root = kOverlayOrderPage;
@@ -1016,6 +1019,8 @@ static bool generate_page_xml(const std::string &page, std::string &xml) {
     generate_pkg_queue_xml(xml);
   else if (page == "cheats")
     generate_cheats_xml(xml, cheats_served_shortcut);
+  else if (page == "ludora_download")
+    generate_ludora_download_xml(xml);
   else if (page == "overlay_order")
     xml = overlay_order_xml();
   else if (page == kFolderSortKey)

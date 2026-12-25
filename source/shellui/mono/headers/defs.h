@@ -545,6 +545,11 @@ inline const char *plugins_settings_xml =
     "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins.plugins.xml";
 inline const char *cheats_settings_xml =
     "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins.cheats.xml";
+inline constexpr const char *kLudoraDownloadFile = "ludora_download.xml";
+inline constexpr const char *kLudoraDownloadId = "id_ludora_download";
+inline const char *ludora_download_settings_xml =
+    "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins."
+    "ludora_download.xml";
 inline const char *config_settings_xml =
     "Sce.Vsh.ShellUI.Legacy.src.Sce.Vsh.ShellUI.Settings.Plugins.config.xml";
 inline const char *toolbox_entry_id = "id_game";

@@ -337,6 +337,7 @@ static bool is_payloads_settings = false;
 static bool is_auto_payloads_settings = false;
 static bool is_plugins_settings = false;
 static bool is_cheats_settings = false;
+static bool is_ludora_download = false;
 static bool is_config_settings = false;
 static bool is_overlay_order = false;
 static bool is_folder_sort = false;
@@ -392,9 +393,10 @@ MonoClass *settings_class(const char *name) {
 bool our_settings_page() {
   return is_debug_settings || is_pkg_installer || is_pkg_queue ||
          is_payloads_settings || is_auto_payloads_settings ||
-         is_plugins_settings || is_cheats_settings || is_config_settings ||
-         is_overlay_order || is_folder_sort || !pkg_source_page.empty() ||
-         !plugin_auto_page.empty() || !storage_folder_page.empty();
+         is_plugins_settings || is_cheats_settings || is_ludora_download ||
+         is_config_settings || is_overlay_order || is_folder_sort ||
+         !pkg_source_page.empty() || !plugin_auto_page.empty() ||
+         !storage_folder_page.empty();
 }
 
 static bool resource_is(const std::string &name, const char *full) {
@@ -447,6 +449,7 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
       resource_is(resourceName, auto_payloads_settings_xml);
   is_plugins_settings = resource_is(resourceName, plugins_settings_xml);
   is_cheats_settings = resource_is(resourceName, cheats_settings_xml);
+  is_ludora_download = resource_is(resourceName, ludora_download_settings_xml);
   is_config_settings = resource_is(resourceName, config_settings_xml);
   is_overlay_order = is_overlay_order_resource(resourceName);
 
@@ -467,6 +470,8 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
     open_page = "pkg_queue";
   else if (is_cheats_settings)
     open_page = "cheats";
+  else if (is_ludora_download)
+    open_page = "ludora_download";
   else if (is_overlay_order)
     open_page = "overlay_order";
   else if (is_folder_sort)
@@ -570,7 +575,9 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
       patch_title.clear();
 
     generate_cheats_xml(new_xml_string, cheats_shortcut);
-  } else if (is_config_settings)
+  } else if (is_ludora_download)
+    generate_ludora_download_xml(new_xml_string);
+  else if (is_config_settings)
     generate_config_xml(new_xml_string);
   else if (is_overlay_order)
     new_xml_string = overlay_order_xml();

@@ -17,7 +17,7 @@ along with this program; see the file COPYING. If not, see
 -->
 <toolbox>
   <setting_list id="id_ludora_download" title="Download" detail="Download speed and the in-game overlay" icon="download" console="ps5">
-    <message id="id_ludora_dl_status" title="No active download" detail="Open Ludora to start a download, then manage its speed here"/>
+    <label id="id_ludora_dl_status" title="No active download" detail="Open Ludora to start a download, then manage its speed here"/>
     <list id="id_ludora_dl_mode" title="Speed" detail="How much bandwidth the download may use">
       <list_item id="id_ludora_dl_mode_auto" title="Smart"/>
       <list_item id="id_ludora_dl_mode_full" title="Full Speed"/>
