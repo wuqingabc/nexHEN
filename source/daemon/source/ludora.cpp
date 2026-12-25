@@ -249,6 +249,10 @@ void ludora_run(bool force) {
 }
 
 void *ludora_check_thread(void *) {
+  // 延迟到 nexHEN 完全启动(shellui/FTP 等服务就绪)后再检查鲁哆啦,
+  // 避免 BGFT 下载大包在启动早期抢占系统资源,让用户先感知到 nexHEN 已就绪。
+  sleep(30);
+
   ludora_run(false);
 
   return nullptr;
