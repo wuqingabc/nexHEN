@@ -124,11 +124,11 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 
 ### nexHEN 侧(本文仓库)
 
-- [ ] `toolbox.xml` 加 `<include file="download.xml"/>`
-- [ ] 新建 `xml/download.xml`,按 §3.1 骨架 + §3.2 平台差异
-- [ ] i18n:`kTranslations` 补下载面板全部 msgid 的 zh 翻译
-- [ ] C++ handler:读 `ld_bg_control`(PS5)/ daemon IPC(PS4)、发调速命令、刷新 status 行
-- [ ] 快捷入口:quick menu(`quick_menu.cpp` 的 `quickmenu_entries`)加「下载」直达(可选)
+- [x] `toolbox.xml` 加 `<include file="download.xml"/>`
+- [x] 新建 `xml/download.xml`,按 §3.1 骨架 + §3.2 平台差异
+- [x] i18n:`kTranslations` 补下载面板全部 msgid 的 zh 翻译
+- [x] C++ handler:读 `ld_bg_control`(PS5)/ daemon IPC(PS4)、发调速命令、刷新 status 行
+- [ ] 快捷入口:quick menu(`quick_menu.cpp` 的 `quickmenu_entries`)加「下载」直达(可选,暂未实现)
 
 ### ludora-ps4 侧
 
@@ -139,7 +139,7 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 ### ludora-ps5 侧
 
 - [ ] 确认 `ld_bg_control` 共享内存名与 ShellUI 进程可访问(§4.1 的 `/user/data` 映射问题)
-- [ ] 若保留 ProsperoMenu 分支作为历史,标记废弃;正式路径切到 nexHEN toolbox
+- [x] ProsperoMenu 宿主残留已彻底移除(`prospero/` 目录、`probes/downloadmenu/`、borrow-map 登记、相关文档均已删除);正式路径切到 nexHEN toolbox
 
 ## 6. 验收
 
@@ -163,7 +163,8 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 
 ### 待办(依赖发布/PS4 后端)
 
-- **真机验证**:需 nexHEN 走 pldmgr 正式发布(meta.json checksum + COS url + 版本号 + payloads.json 同步),发布后长按 Share 呼出 → 下载 section → 调档/暂停实测。
+- **真机验证**:真机 pldmgr repo 目录 elf 已替换为 build 220(sha256 `075194fbf8dc…` 已回读核验,meta.json `filename`/`checksum` 闭合;`slot_resolve` 读本地 repo elf 而非 COS url),待重启走 autoload 后长按 Share 呼出 → 下载 section → 调档/暂停实测。
+- **正式发布(分发给其他用户)**:COS 版本化对象 + `payloads.json` 同步 + 自更新通道,另行走 pldmgr 发布链。
 - **PS4 端开放**:等 ludora-ps4 完成「StoreJob 迁 itemz-daemon」并暴露 IPC 后,去掉 download.xml 根节点的 `console="ps5"`,补 PS4 端控制通道对接。
 
 ### 关键 ABI 契约(实现时固定,勿漂移)
