@@ -428,14 +428,15 @@ uint32_t game_accent;
 
 #ifdef __PROSPERO__
 constexpr const char *kDownloadHudPanel = "id_ludora_download_hud_panel";
+constexpr const char *kDownloadHudLabel = "id_ludora_download_hud_text";
 uint32_t download_hud_root;
 uint32_t download_hud_panel;
 uint32_t download_hud_label;
 std::string download_hud_text;
 
 void clear_download_hud() {
+  remove_widget(&download_hud_label);
   remove_widget(&download_hud_panel);
-  release_handle(&download_hud_label);
   release_handle(&download_hud_root);
   download_hud_text.clear();
 }
@@ -963,11 +964,21 @@ float download_hud_axis(float extent, float size, float safe, int percent) {
   return inset + travel * percent / 100.0f;
 }
 
+void note_download_hud_state(std::string_view state) {
+  static std::string_view previous;
+  if (previous == state)
+    return;
+  previous = state;
+  hen_log(INFO, "[Ludora HUD] %s", state.data());
+}
+
 void update_download_hud(MonoObject *root) {
   if (download_hud_root && handle_target(download_hud_root) != root)
     clear_download_hud();
-  if (!root)
+  if (!root) {
+    note_download_hud_state("No game overlay scene");
     return;
+  }
 
   const bool preview_visible = Get_Property<bool>(widget_class(), root, "Visible") &&
                                !settings_page_open();
@@ -976,6 +987,8 @@ void update_download_hud(MonoObject *root) {
   if (text.empty() || settings.hidden) {
     if (download_hud_root)
       clear_download_hud();
+    note_download_hud_state(settings.hidden ? "Hidden by user settings"
+                                      : "No fresh download progress or preview");
     return;
   }
 
@@ -983,20 +996,27 @@ void update_download_hud(MonoObject *root) {
   constexpr float height = 40.0f;
   if (!download_hud_panel) {
     remove_named(root, kDownloadHudPanel);
+    remove_named(root, kDownloadHudLabel);
     MonoRoot panel(create_panel(kDownloadHudPanel, 0, 0, 0, height, 0, 0, 0, 0.72f));
-    MonoRoot label(create_label("id_ludora_download_hud_text", padding, padding,
+    MonoRoot label(create_label(kDownloadHudLabel, 0, 0,
                                text.c_str(), create_ui_font(18, 0, 0), 0, 0,
                                1, 1, 1, 1));
     if (!panel.get() || !label.get() ||
-        !widget_append_child(panel.get(), label.get()) ||
-        !widget_append_child(root, panel.get()))
+        !widget_append_child(root, panel.get())) {
+      note_download_hud_state("Could not attach the download panel to the game overlay");
       return;
+    }
+    if (!widget_append_child(root, label.get())) {
+      remove_named(root, kDownloadHudPanel);
+      note_download_hud_state("Could not attach the download label to the game overlay");
+      return;
+    }
 
     download_hud_root = keep(root);
     download_hud_panel = keep(panel.get());
     download_hud_label = keep(label.get());
     download_hud_text = text;
-    hen_log(INFO, "[Ludora HUD] Attached to the game overlay");
+    note_download_hud_state("Attached to the game overlay");
   } else if (text != download_hud_text) {
     set_text(handle_target(download_hud_label), text.c_str());
     download_hud_text = text;
@@ -1011,10 +1031,11 @@ void update_download_hud(MonoObject *root) {
 
   const float safe = safe_area_ratio();
   const float width = std::clamp(16.0f + (float)text.size() * 9.0f, 160.0f, 360.0f);
+  const float x = download_hud_axis(screen_width, width, safe, settings.x);
+  const float y = download_hud_axis(screen_height, height, safe, settings.y);
   Set_Property(panel_class(), handle_target(download_hud_panel), "Width", width);
-  place(panel_class(), download_hud_panel,
-        download_hud_axis(screen_width, width, safe, settings.x),
-        download_hud_axis(screen_height, height, safe, settings.y));
+  place(panel_class(), download_hud_panel, x, y);
+  place(label_class(), download_hud_label, x + padding, y + padding);
   if (preview_visible)
     ludora_download_hud_presented();
 }

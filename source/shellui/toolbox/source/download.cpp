@@ -34,7 +34,9 @@ along with this program; see the file COPYING. If not, see
 #include "i18n.h"
 #include "toolbox_internal.h"
 
+#include <cerrno>
 #include <charconv>
+#include <cstddef>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -59,6 +61,12 @@ enum { BG_UNKNOWN = -1, BG_DESKTOP, BG_GAME };
 // Timed modes follow BG_RESTORE; duration 1=15m, 2=30m, 3=60m.
 enum { BG_TIMED_FIRST = BG_RESTORE + 1 };
 enum { BG_TIMED_END = BG_TIMED_FIRST + 3 * (BG_MODE_COUNT - 1) };
+enum {
+  BG_HUD_POSITION = BG_TIMED_END, BG_HUD_SHOW, BG_HUD_HIDE, BG_HUD_TOGGLE,
+  BG_HUD_LEFT, BG_HUD_RIGHT, BG_HUD_UP, BG_HUD_DOWN, BG_HUD_END
+};
+constexpr unsigned kHudSettingsValid = 1u << 31;
+constexpr unsigned kHudProgressSupported = 1u << 30;
 
 // Duration chosen in this ShellUI session, applied to the next non-auto speed.
 static int g_duration = 0;
@@ -68,6 +76,7 @@ struct PendingCommand {
   unsigned request;
   uint64_t expires;
   uint64_t next_poll;
+  int command;
   bool reset_duration_on_success;
 };
 static PendingCommand g_pending;
@@ -77,6 +86,19 @@ struct ld_bg_controls {
   unsigned request, reply;
   int mode, action, command, result, cap, scene;
 };
+
+struct ld_bg_controls_with_hud {
+  ld_bg_controls base;
+  unsigned hud_settings;
+  unsigned hud_progress_seq;
+};
+
+struct ld_bg_controls_with_progress {
+  ld_bg_controls_with_hud hud;
+  uint64_t hud_at, hud_done, hud_total, hud_bps;
+};
+static_assert(offsetof(ld_bg_controls_with_hud, hud_settings) == 64);
+static_assert(offsetof(ld_bg_controls_with_progress, hud_at) == 72);
 
 uint64_t now_ms() {
   struct timespec ts;
@@ -90,18 +112,34 @@ bool fresh(uint64_t stamp, uint64_t age_ms) {
   return stamp && now >= stamp && now - stamp <= age_ms;
 }
 
-ld_bg_controls *open_controls() {
+ld_bg_controls *open_controls(size_t *mapping_size = nullptr) {
   int fd = shm_open(kControlShm, O_RDWR, 0600);
   if (fd < 0)
     return nullptr;
 
   struct stat st;
   void *v = MAP_FAILED;
-  if (!fstat(fd, &st) && st.st_size >= (off_t)sizeof(ld_bg_controls))
-    v = mmap(nullptr, sizeof(ld_bg_controls), PROT_READ | PROT_WRITE, MAP_SHARED,
-             fd, 0);
+  size_t size = sizeof(ld_bg_controls);
+  if (!fstat(fd, &st) && st.st_size >= (off_t)size) {
+    if (mapping_size) {
+      if (st.st_size >= (off_t)sizeof(ld_bg_controls_with_progress))
+        size = sizeof(ld_bg_controls_with_progress);
+      else if (st.st_size >= (off_t)sizeof(ld_bg_controls_with_hud))
+        size = sizeof(ld_bg_controls_with_hud);
+    }
+    v = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  }
   close(fd);
+  if (mapping_size && v != MAP_FAILED)
+    *mapping_size = size;
   return v == MAP_FAILED ? nullptr : static_cast<ld_bg_controls *>(v);
+}
+
+unsigned read_owner_hud_settings(ld_bg_controls *c, size_t size) {
+  if (size < sizeof(ld_bg_controls_with_hud))
+    return 0;
+  auto *extended = reinterpret_cast<ld_bg_controls_with_hud *>(c);
+  return __atomic_load_n(&extended->hud_settings, __ATOMIC_ACQUIRE);
 }
 
 // Map a non-auto mode + duration to the service's timed command, mirroring
@@ -118,7 +156,7 @@ int timed_command(int mode, int duration) {
 // not fresh or the service is busy, so the caller can refresh and retry.
 bool send_command(ld_bg_controls *c, int cmd, uint64_t target, uint64_t now) {
   if (!c || !fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000) ||
-      cmd < 0 || cmd >= BG_TIMED_END)
+      cmd < 0 || cmd >= BG_HUD_END)
     return false;
   if (__atomic_load_n(&c->request, __ATOMIC_ACQUIRE) !=
       __atomic_load_n(&c->reply, __ATOMIC_ACQUIRE))
@@ -134,43 +172,22 @@ bool send_command(ld_bg_controls *c, int cmd, uint64_t target, uint64_t now) {
   return true;
 }
 
-// Read background-hud.json and return "percent · speed" for the status row, or
-// an empty string when there is no fresh sample. The service atomically
-// replaces the file once a second while a transfer is active.
-std::string read_progress() {
-  int fd = open(kHudFile, O_RDONLY);
-  if (fd < 0)
-    return "";
+bool queue_command(ld_bg_controls *c, int cmd, uint64_t argument) {
+  const uint64_t now = now_ms();
+  if (!send_command(c, cmd, argument, now))
+    return false;
+  g_pending = {__atomic_load_n(&c->request, __ATOMIC_ACQUIRE), now + 2300,
+               now + 100, cmd, cmd == BG_RESTORE};
+  return true;
+}
 
-  char buf[256];
-  ssize_t n = read(fd, buf, sizeof(buf) - 1);
-  close(fd);
-  if (n <= 0)
-    return "";
-
-  buf[n] = 0;
-
-  // Fields: v, at (epoch seconds), done, total, bps. Parse only the numeric
-  // fields we need; malformed or stale samples are rejected. `at` is epoch
-  // seconds (time(NULL)), so compare against the wall clock, not the
-  // monotonic clock used for channel freshness.
-  long long at = 0, done = 0, total = 0, bps = 0;
-  int tail = 0;
-  if (sscanf(buf, "{\"v\":%*d,\"at\":%lld,\"done\":%lld,\"total\":%lld,\"bps\":%lld%n",
-             &at, &done, &total, &bps, &tail) != 4 ||
-      tail <= 0 || buf[tail] != '}')
-    return "";
-
-  long long now_sec = (long long)time(nullptr);
-  if (at > now_sec + 1 || now_sec - at >= 5 || total < 0 || done < 0 ||
-      (total > 0 && done > total) || bps < 0)
+std::string format_progress(uint64_t done, uint64_t total, uint64_t bps) {
+  if (total && done > total)
     return "";
 
   char text[128];
-  if (total > 0) {
-    int percent = (int)(done * 1000 / total);
-    if (percent > 999)
-      percent = 999;
+  if (total) {
+    int percent = std::min(999, (int)(1000.0 * done / total));
     snprintf(text, sizeof(text), "DL %.1f%%  %.1f MB/s", percent / 10.0,
              bps / 1000000.0);
   } else {
@@ -178,6 +195,75 @@ std::string read_progress() {
              bps / 1000000.0);
   }
   return text;
+}
+
+// A service with the progress extension is authoritative, including idle state.
+bool read_service_progress(std::string &text) {
+  size_t size = 0;
+  ld_bg_controls *c = open_controls(&size);
+  if (!c)
+    return false;
+  const bool available = size >= sizeof(ld_bg_controls_with_progress) &&
+                         (read_owner_hud_settings(c, size) & kHudProgressSupported) &&
+                         fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000);
+  if (available) {
+    auto *ext = reinterpret_cast<ld_bg_controls_with_progress *>(c);
+    for (int attempt = 0; attempt < 3; ++attempt) {
+      const unsigned seq = __atomic_load_n(&ext->hud.hud_progress_seq, __ATOMIC_SEQ_CST);
+      if (seq & 1)
+        continue;
+      const auto at = __atomic_load_n(&ext->hud_at, __ATOMIC_SEQ_CST);
+      const auto done = __atomic_load_n(&ext->hud_done, __ATOMIC_SEQ_CST);
+      const auto total = __atomic_load_n(&ext->hud_total, __ATOMIC_SEQ_CST);
+      const auto bps = __atomic_load_n(&ext->hud_bps, __ATOMIC_SEQ_CST);
+      if (seq != __atomic_load_n(&ext->hud.hud_progress_seq, __ATOMIC_SEQ_CST))
+        continue;
+      if (fresh(at, 5000))
+        text = format_progress(done, total, bps);
+      break;
+    }
+  }
+  munmap(c, size);
+  return available;
+}
+
+// Older services publish progress through the JSON file instead of shared memory.
+std::string read_progress() {
+  std::string text;
+  if (read_service_progress(text))
+    return text;
+
+  int fd = open(kHudFile, O_RDONLY);
+  if (fd < 0) {
+    const int error = errno;
+    static int reported_error;
+    if (error != ENOENT && reported_error != error) {
+      reported_error = error;
+      hen_log(WARN, "[Ludora HUD] Cannot read legacy progress file (errno %d)", error);
+    }
+    return "";
+  }
+
+  char buf[256];
+  ssize_t n = read(fd, buf, sizeof(buf) - 1);
+  close(fd);
+  if (n <= 0)
+    return "";
+
+  const auto doc = nlohmann::json::parse(buf, buf + n, nullptr, false);
+  if (!doc.is_object() || !doc.contains("v") || doc["v"] != 1)
+    return "";
+  for (const char *key : {"at", "done", "total", "bps"})
+    if (!doc.contains(key) || !doc[key].is_number_unsigned())
+      return "";
+
+  const auto now = time(nullptr);
+  const auto at = doc["at"].get<uint64_t>();
+  if (now < 5 || at < (uint64_t)(now - 4) || at > (uint64_t)(now + 1))
+    return "";
+
+  return format_progress(doc["done"].get<uint64_t>(), doc["total"].get<uint64_t>(),
+                         doc["bps"].get<uint64_t>());
 }
 
 int download_choice(std::string_view id, std::string_view value,
@@ -209,37 +295,55 @@ bool save_hud_position(const LudoraDownloadHud &hud) {
 
   std::string temp = std::string(kHudPosition) + ".XXXXXX";
   int fd = mkstemp(temp.data());
-  if (fd < 0)
+  if (fd < 0) {
+    hen_log(WARN, "[Ludora HUD] Could not create settings file (errno %d)", errno);
     return false;
+  }
 
-  bool written = write(fd, buf, len) == len;
-  if (close(fd) == 0 && written && rename(temp.c_str(), kHudPosition) == 0)
+  ssize_t written = write(fd, buf, len);
+  int error = written < 0 ? errno : written != len ? EIO : 0;
+  if (close(fd) != 0 && !error)
+    error = errno;
+  if (!error && rename(temp.c_str(), kHudPosition) == 0)
     return true;
 
+  hen_log(WARN, "[Ludora HUD] Could not write or replace settings (errno %d)",
+          error ? error : errno);
   unlink(temp.c_str());
   return false;
 }
 
 bool change_hud_position(const std::string &id, const std::string &value) {
   LudoraDownloadHud hud = ludora_download_hud();
-  int preset = download_choice(id, value, "id_ludora_dl_hud_position",
-                               {"tl", "tc", "tr", "bl", "bc", "br", "keep"});
+  int command = -1;
+  uint64_t argument = 0;
+  const int preset = download_choice(
+      id, value, "id_ludora_dl_hud_position", {"tl", "tc", "tr", "bl", "bc", "br", "keep"});
   if (preset >= 0 && preset < kHudPresetCount) {
+    command = BG_HUD_POSITION;
+    argument = preset;
     hud.x = 50 * (preset % 3);
     hud.y = 100 * (preset / 3);
   } else if (preset == kHudPresetCount) {
     return true;
   } else if (id == "id_ludora_dl_hud") {
+    command = value == "1" ? BG_HUD_SHOW : value == "0" ? BG_HUD_HIDE : BG_HUD_TOGGLE;
     hud.hidden = value == "0" || (value != "1" && !hud.hidden);
   } else if (id == "id_ludora_dl_hud_left") {
+    command = BG_HUD_LEFT;
     hud.x = std::max(0, hud.x - 1);
   } else if (id == "id_ludora_dl_hud_right") {
+    command = BG_HUD_RIGHT;
     hud.x = std::min(100, hud.x + 1);
   } else if (id == "id_ludora_dl_hud_up") {
+    command = BG_HUD_UP;
     hud.y = std::max(0, hud.y - 1);
   } else if (id == "id_ludora_dl_hud_down") {
+    command = BG_HUD_DOWN;
     hud.y = std::min(100, hud.y + 1);
   } else if (id == "id_ludora_dl_hud_reset") {
+    command = BG_HUD_POSITION;
+    argument = 3;
     hud.x = 0;
     hud.y = 100;
   } else if (id == "id_ludora_dl_hud_preview") {
@@ -254,8 +358,22 @@ bool change_hud_position(const std::string &id, const std::string &value) {
     return false;
   }
 
+  size_t size = 0;
+  if (ld_bg_controls *c = open_controls(&size)) {
+    if (read_owner_hud_settings(c, size) & kHudSettingsValid) {
+      if (ludora_download_command_pending())
+        notify("%s", tr("Wait for the download service to apply the previous command"));
+      else if (!queue_command(c, command, argument))
+        notify("%s", tr("Could not save download overlay settings"));
+      munmap(c, size);
+      return true;
+    }
+    munmap(c, size);
+  }
+
+  // Older services do not accept HUD commands. Preserve their local save path.
   if (!save_hud_position(hud))
-    notify("%s", tr("Could not save download overlay settings"));
+    notify("%s", tr("Save the overlay settings in Ludora or update the download service"));
   else if (hud.hidden)
     __atomic_store_n(&g_hud_preview_until, 0, __ATOMIC_RELEASE);
   return true;
@@ -348,7 +466,6 @@ bool ludora_download_action(const std::string &id, const std::string &value) {
   if (mode >= 0)
     command = timed_command(mode, g_duration);
 
-  const uint64_t now = now_ms();
   bool sent = false;
   if (ld_bg_controls *c = open_controls()) {
     if (target && (target != __atomic_load_n(&c->target, __ATOMIC_ACQUIRE) ||
@@ -357,10 +474,7 @@ bool ludora_download_action(const std::string &id, const std::string &value) {
       notify("%s", tr("The download task changed. Select it again."));
       return true;
     }
-    sent = send_command(c, command, target, now);
-    if (sent)
-      g_pending = {__atomic_load_n(&c->request, __ATOMIC_ACQUIRE), now + 2300,
-                   now + 100, command == BG_RESTORE};
+    sent = queue_command(c, command, target);
     munmap(c, sizeof(*c));
   }
   if (!sent)
@@ -392,8 +506,17 @@ bool ludora_download_command_pending() {
   if (result > 0) {
     if (g_pending.reset_duration_on_success)
       g_duration = 0;
-    hen_log(INFO, "[Ludora Download] Service applied request %u, cap %d B/s",
-            g_pending.request, cap);
+    if (g_pending.command >= BG_HUD_POSITION) {
+      if (ludora_download_hud().hidden)
+        __atomic_store_n(&g_hud_preview_until, 0, __ATOMIC_RELEASE);
+      hen_log(INFO, "[Ludora HUD] Service saved settings for request %u",
+              g_pending.request);
+    } else {
+      hen_log(INFO, "[Ludora Download] Service applied request %u, cap %d B/s",
+              g_pending.request, cap);
+    }
+  } else if (g_pending.command >= BG_HUD_POSITION) {
+    notify("%s", tr("Could not save download overlay settings"));
   } else {
     notify("%s", tr("The download service did not apply the command"));
   }
@@ -427,6 +550,18 @@ int LudoraDownloadHud::preset() const {
 
 LudoraDownloadHud ludora_download_hud() {
   LudoraDownloadHud hud;
+  size_t size = 0;
+  if (ld_bg_controls *c = open_controls(&size)) {
+    unsigned settings = 0;
+    if (fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000))
+      settings = read_owner_hud_settings(c, size);
+    munmap(c, size);
+    const int x = settings & 0xff;
+    const int y = (settings >> 8) & 0xff;
+    if ((settings & kHudSettingsValid) && x <= 100 && y <= 100)
+      return {x, y, (settings & (1u << 16)) != 0};
+  }
+
   char buf[512];
   int fd = open(kHudPosition, O_RDONLY);
   if (fd < 0)

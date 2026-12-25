@@ -298,6 +298,8 @@ constexpr Entry kTranslations[] = {
     {"Reset Overlay Position", "重置浮层位置"},
     {"Move the download overlay to the bottom left", "将下载浮层移回左下角"},
     {"Could not save download overlay settings", "无法保存下载浮层设置"},
+    {"Save the overlay settings in Ludora or update the download service",
+     "请在鲁哆啦内保存浮层设置，或更新下载服务"},
     {"Preview Download Overlay", "预览下载浮层"},
     {"Download Overlay Preview", "下载浮层预览"},
     {"Return to the game to preview the download overlay", "返回游戏查看下载浮层预览"},
