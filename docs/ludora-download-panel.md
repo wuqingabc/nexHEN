@@ -148,3 +148,26 @@ PS5 端曾试用 ProsperoMenu 完整宿主承载跨游戏下载面板,遇到两�
 - PS4 兼容游戏(CUSA39745)与 PS5 原生游戏都验证呼出与操作(PS5 端 nexHEN 模型天然支持,无需注入)。
 - 中文界面:zh-CN 控制台下所有下载面板文案为中文,无英文残留。
 - 档位/临时档/恢复语义与 ludora-ps5 `ld_bg_policy.h` 一致。
+
+---
+
+## 7. 实现状态(2026-12-25 更新)
+
+### 已完成(nexHEN 侧)
+
+- `xml/download.xml`:下载面板 section(六档/暂停继续/时长/恢复默认/浮层开关/状态行),**当前整个 section 加 `console="ps5"`**(PS4 端后台下载就绪前隐藏)。
+- `source/shellui/toolbox/source/download.cpp`:对接层——读 `/ldps5bg248ctl` 共享内存、发调速/暂停/恢复命令、读 `background-hud.json` 实时进度、读写 `hud-position.json` 浮层开关。
+- 接线:PS4 `settings_press_detour` + PS5 `on_press_detour` 都分发 `id_ludora_dl_*` 到 download.cpp。
+- i18n:23 个 msgid 中文翻译入 `kTranslations`。
+- 双平台构建通过(PS5 build 220 / PS4 build 138),独立审计通过(ABI 逐字节一致、内存安全、无 i18n 重复)。
+
+### 待办(依赖发布/PS4 后端)
+
+- **真机验证**:需 nexHEN 走 pldmgr 正式发布(meta.json checksum + COS url + 版本号 + payloads.json 同步),发布后长按 Share 呼出 → 下载 section → 调档/暂停实测。
+- **PS4 端开放**:等 ludora-ps4 完成「StoreJob 迁 itemz-daemon」并暴露 IPC 后,去掉 download.xml 根节点的 `console="ps5"`,补 PS4 端控制通道对接。
+
+### 关键 ABI 契约(实现时固定,勿漂移)
+
+- 控制通道 shm:`/ldps5bg248ctl`(跨 UI 版本稳定,帧通道才是版本隔离的)
+- `ld_bg_controls` 结构:4×uint64(heartbeat/target/expected/issued) + 2×uint(request/reply) + 6×int(mode/action/command/result/cap/scene),共 64 字节
+- 档位:auto/full/balanced/game/online = 0..4;暂停/继续/恢复 = 5/6/7;定时档首值 8
