@@ -23,6 +23,9 @@ along with this program; see the file COPYING. If not, see
 // so this ShellUI code can talk to the service without knowing its version.
 
 #include "globals.h"
+#include "json.h"
+#include "log.h"
+#include "system.h"
 #include "system_includes.h"
 
 #include "defs.h"
@@ -46,6 +49,7 @@ namespace {
 constexpr const char *kControlShm = "/ldps5bg248ctl";
 constexpr const char *kHudFile = "/data/ludora/ps5/background-hud.json";
 constexpr const char *kHudPosition = "/data/ludora/ps5/hud-position.json";
+constexpr int kHudPresetCount = 6;
 
 enum { BG_AUTO, BG_FULL, BG_BALANCED, BG_GAME_FIRST, BG_ONLINE, BG_MODE_COUNT };
 enum { BG_PAUSE = BG_MODE_COUNT, BG_RESUME, BG_RESTORE };
@@ -56,6 +60,14 @@ enum { BG_TIMED_END = BG_TIMED_FIRST + 3 * (BG_MODE_COUNT - 1) };
 
 // Duration chosen in this ShellUI session, applied to the next non-auto speed.
 static int g_duration = 0;
+static uint64_t g_hud_preview_until;
+
+struct PendingCommand {
+  unsigned request;
+  uint64_t expires;
+  uint64_t next_poll;
+};
+static PendingCommand g_pending;
 
 struct ld_bg_controls {
   uint64_t heartbeat, target, expected, issued;
@@ -119,22 +131,6 @@ bool send_command(ld_bg_controls *c, int cmd, uint64_t target, uint64_t now) {
   return true;
 }
 
-const char *mode_title(int mode) {
-  switch (mode) {
-  case BG_FULL:
-    return "Full Speed";
-  case BG_BALANCED:
-    return "Balanced";
-  case BG_GAME_FIRST:
-    return "Game First";
-  case BG_ONLINE:
-    return "Online First";
-  case BG_AUTO:
-  default:
-    return "Smart";
-  }
-}
-
 // Read background-hud.json and return "percent · speed" for the status row, or
 // an empty string when there is no fresh sample. The service atomically
 // replaces the file once a second while a transfer is active.
@@ -181,143 +177,240 @@ std::string read_progress() {
   return text;
 }
 
+int download_choice(std::string_view id, std::string_view value,
+                    std::string_view row,
+                    std::initializer_list<std::string_view> options) {
+  if (id == row) {
+    if (value.size() == 1 && value[0] >= '0' &&
+        (size_t)(value[0] - '0') < options.size())
+      return value[0] - '0';
+    return -1;
+  }
+
+  if (id.size() <= row.size() || !id.starts_with(row) || id[row.size()] != '_')
+    return -1;
+
+  const auto suffix = id.substr(row.size() + 1);
+  const auto option = std::find(options.begin(), options.end(), suffix);
+  return option == options.end() ? -1 : (int)(option - options.begin());
+}
+
+bool save_hud_position(const LudoraDownloadHud &hud) {
+  char buf[128];
+  int len = snprintf(buf, sizeof(buf),
+                     "{\"x\":%d,\"y\":%d,\"at\":%lld,\"hidden\":%d}\n", hud.x,
+                     hud.y, hud.hidden ? 0LL : (long long)time(nullptr),
+                     hud.hidden ? 1 : 0);
+  if (len <= 0 || len >= (int)sizeof(buf))
+    return false;
+
+  std::string temp = std::string(kHudPosition) + ".XXXXXX";
+  int fd = mkstemp(temp.data());
+  if (fd < 0)
+    return false;
+
+  bool written = write(fd, buf, len) == len;
+  if (close(fd) == 0 && written && rename(temp.c_str(), kHudPosition) == 0)
+    return true;
+
+  unlink(temp.c_str());
+  return false;
+}
+
+bool change_hud_position(const std::string &id, const std::string &value) {
+  LudoraDownloadHud hud = ludora_download_hud();
+  int preset = download_choice(id, value, "id_ludora_dl_hud_position",
+                               {"tl", "tc", "tr", "bl", "bc", "br", "custom"});
+  if (preset >= 0 && preset < kHudPresetCount) {
+    hud.x = 50 * (preset % 3);
+    hud.y = 100 * (preset / 3);
+  } else if (preset == kHudPresetCount) {
+    return true;
+  } else if (id == "id_ludora_dl_hud") {
+    hud.hidden = value == "0" || (value != "1" && !hud.hidden);
+  } else if (id == "id_ludora_dl_hud_left") {
+    hud.x = std::max(0, hud.x - 1);
+  } else if (id == "id_ludora_dl_hud_right") {
+    hud.x = std::min(100, hud.x + 1);
+  } else if (id == "id_ludora_dl_hud_up") {
+    hud.y = std::max(0, hud.y - 1);
+  } else if (id == "id_ludora_dl_hud_down") {
+    hud.y = std::min(100, hud.y + 1);
+  } else if (id == "id_ludora_dl_hud_reset") {
+    hud.x = 0;
+    hud.y = 100;
+  } else if (id == "id_ludora_dl_hud_preview") {
+    if (hud.hidden)
+      notify("%s", tr("Enable the download overlay before previewing it"));
+    else {
+      __atomic_store_n(&g_hud_preview_until, now_ms() + 8000, __ATOMIC_RELEASE);
+      notify("%s", tr("Return to the game to preview the download overlay"));
+    }
+    return true;
+  } else {
+    return false;
+  }
+
+  if (!save_hud_position(hud))
+    notify("%s", tr("Could not save download overlay settings"));
+  return true;
+}
+
 } // namespace
 
-// Current speed mode as a display string, or nullptr when the service is
-// unreachable. Caller renders the list_item "value" and the status row.
-const char *ludora_download_mode_text() {
+LudoraDownloadPolicy ludora_download_policy() {
   ld_bg_controls *c = open_controls();
   if (!c)
-    return nullptr;
-  bool live = fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000);
-  int mode = live ? __atomic_load_n(&c->mode, __ATOMIC_ACQUIRE) : BG_AUTO;
+    return {};
+
+  LudoraDownloadPolicy policy;
+  if (fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000)) {
+    int mode = __atomic_load_n(&c->mode, __ATOMIC_ACQUIRE);
+    int cap = __atomic_load_n(&c->cap, __ATOMIC_ACQUIRE);
+    if (mode >= BG_AUTO && mode < BG_MODE_COUNT && cap >= 0)
+      policy = {mode, cap};
+  }
   munmap(c, sizeof(*c));
-  return mode_title(mode);
+  return policy;
+}
+
+int ludora_download_duration() { return g_duration; }
+
+LudoraTransferAction ludora_download_transfer_action() {
+  ld_bg_controls *c = open_controls();
+  if (!c)
+    return LudoraTransferAction::None;
+
+  int action = -1;
+  if (fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000) &&
+      __atomic_load_n(&c->target, __ATOMIC_ACQUIRE))
+    action = __atomic_load_n(&c->action, __ATOMIC_ACQUIRE);
+  munmap(c, sizeof(*c));
+
+  if (action == BG_PAUSE)
+    return LudoraTransferAction::Pause;
+  if (action == BG_RESUME)
+    return LudoraTransferAction::Resume;
+  return LudoraTransferAction::None;
 }
 
 // Handle a press on a download.xml row id. Returns true when this module owns
 // the id and has handled it (even if it was a no-op), false otherwise.
 bool ludora_download_action(const std::string &id, const std::string &value) {
-  // Speed list items: "id_ludora_dl_mode_auto" .. "_online".
-  static constexpr const char *kModePrefix = "id_ludora_dl_mode_";
-  static constexpr const char *kDurationPrefix = "id_ludora_dl_duration_";
+  if (id.starts_with("id_ludora_dl_hud"))
+    return change_hud_position(id, value);
 
-  if (id == "id_ludora_dl_restore") {
-    ld_bg_controls *c = open_controls();
-    if (c) {
-      send_command(c, BG_RESTORE, 0, now_ms());
-      munmap(c, sizeof(*c));
-    }
+  int duration = download_choice(id, value, "id_ludora_dl_duration",
+                                 {"auto", "15", "30", "60"});
+  if (duration >= 0) {
+    g_duration = duration;
     return true;
   }
 
-  if (id == "id_ludora_dl_toggle") {
-    ld_bg_controls *c = open_controls();
-    if (c) {
-      uint64_t now = now_ms();
-      // The service's `action` field is the action it can currently take
-      // (BG_PAUSE while a transfer is running, BG_RESUME while paused). Echo
-      // it back unchanged; the service rejects a command that is not its
-      // current action (mirrors the official overlay's cmd=action).
-      int action = __atomic_load_n(&c->action, __ATOMIC_ACQUIRE);
-      uint64_t target = __atomic_load_n(&c->target, __ATOMIC_ACQUIRE);
-      send_command(c, action, target, now);
-      munmap(c, sizeof(*c));
-    }
-    return true;
+  int command = -1;
+  if (id == "id_ludora_dl_pause")
+    command = BG_PAUSE;
+  else if (id == "id_ludora_dl_resume")
+    command = BG_RESUME;
+  else if (id == "id_ludora_dl_restore")
+    command = BG_RESTORE;
+  else {
+    int mode = download_choice(id, value, "id_ludora_dl_mode",
+                               {"auto", "full", "balanced", "game", "online"});
+    command = timed_command(mode, g_duration);
   }
 
-  if (!strncmp(id.c_str(), kModePrefix, strlen(kModePrefix))) {
-    static const struct {
-      const char *suffix;
-      int mode;
-    } modes[] = {{"auto", BG_AUTO},
-                 {"full", BG_FULL},
-                 {"balanced", BG_BALANCED},
-                 {"game", BG_GAME_FIRST},
-                 {"online", BG_ONLINE}};
-    for (const auto &m : modes) {
-      if (id == std::string(kModePrefix) + m.suffix) {
-        ld_bg_controls *c = open_controls();
-        if (c) {
-          send_command(c, timed_command(m.mode, g_duration), 0, now_ms());
-          munmap(c, sizeof(*c));
-        }
-        return true;
-      }
-    }
+  if (command < 0)
     return false;
-  }
 
-  if (!strncmp(id.c_str(), kDurationPrefix, strlen(kDurationPrefix))) {
-    // Remember the duration for the next non-auto speed selection.
-    static const struct {
-      const char *suffix;
-      int duration;
-    } durations[] = {{"auto", 0}, {"15", 1}, {"30", 2}, {"60", 3}};
-    for (const auto &d : durations) {
-      if (id == std::string(kDurationPrefix) + d.suffix) {
-        g_duration = d.duration;
-        return true;
-      }
+  const uint64_t now = now_ms();
+  bool sent = false;
+  if (ld_bg_controls *c = open_controls()) {
+    uint64_t target = 0;
+    if (command == BG_PAUSE || command == BG_RESUME)
+      target = __atomic_load_n(&c->target, __ATOMIC_ACQUIRE);
+    sent = send_command(c, command, target, now);
+    if (sent) {
+      g_pending = {__atomic_load_n(&c->request, __ATOMIC_ACQUIRE), now + 2300,
+                   now + 100};
+      if (command == BG_RESTORE)
+        g_duration = 0;
     }
+    munmap(c, sizeof(*c));
+  }
+  if (!sent)
+    notify("%s", tr("Could not send the download command"));
+  return true;
+}
+
+bool ludora_download_command_pending() {
+  if (!g_pending.expires)
     return false;
-  }
 
-  if (id == "id_ludora_dl_hud") {
-    // Toggle the read-only overlay by flipping the "hidden" field of the
-    // hud-position.json file. A missing file means the overlay is shown at the
-    // default position, so start from hidden=false (the service's own default).
-    bool hidden = false;
-    int x = 0, y = 100;
-    char buf[128];
-    int fd = open(kHudPosition, O_RDONLY);
-    if (fd >= 0) {
-      ssize_t n = read(fd, buf, sizeof(buf) - 1);
-      close(fd);
-      if (n > 0) {
-        buf[n] = 0;
-        hidden = strstr(buf, "\"hidden\":1") != nullptr;
-        int px = 0, py = 0;
-        if (sscanf(buf, "{\"x\":%d,\"y\":%d", &px, &py) == 2 && px >= 0 &&
-            px <= 100 && py >= 0 && py <= 100) {
-          x = px;
-          y = py;
-        }
-      }
-    }
-    char tmp[] = "/data/ludora/ps5/hud-position.XXXXXX";
-    fd = mkstemp(tmp);
-    if (fd >= 0) {
-      int n = snprintf(buf, sizeof(buf), "{\"x\":%d,\"y\":%d,\"at\":%lld,\"hidden\":%d}\n",
-                       x, y, (long long)time(nullptr), hidden ? 0 : 1);
-      bool ok = n > 0 && n < (int)sizeof(buf) && write(fd, buf, n) == n;
-      close(fd);
-      if (ok)
-        rename(tmp, kHudPosition);
-      else
-        unlink(tmp);
-    }
+  const uint64_t now = now_ms();
+  if (now < g_pending.next_poll)
     return true;
-  }
 
+  g_pending.next_poll = now + 100;
+  int result = -1;
+  int cap = 0;
+  if (ld_bg_controls *c = open_controls()) {
+    if (__atomic_load_n(&c->reply, __ATOMIC_ACQUIRE) == g_pending.request) {
+      result = __atomic_load_n(&c->result, __ATOMIC_ACQUIRE);
+      cap = __atomic_load_n(&c->cap, __ATOMIC_ACQUIRE);
+    }
+    munmap(c, sizeof(*c));
+  }
+  if (result < 0 && now < g_pending.expires)
+    return true;
+
+  if (result > 0)
+    hen_log(INFO, "[Ludora Download] Service applied request %u, cap %d B/s",
+            g_pending.request, cap);
+  else
+    notify("%s", tr("The download service did not apply the command"));
+  g_pending = {};
   return false;
 }
 
 // Live status text for the download status row, or an empty string.
 std::string ludora_download_status() { return read_progress(); }
 
-// Current hidden state of the read-only overlay (true = hidden). A missing
-// file means the overlay is shown, matching the service's default.
-bool ludora_download_hud_hidden() {
-  char buf[128];
+std::string ludora_download_hud_text() {
+  std::string progress = read_progress();
+  if (progress.empty() &&
+      now_ms() < __atomic_load_n(&g_hud_preview_until, __ATOMIC_ACQUIRE))
+    return tr("Download Overlay Preview");
+  return progress;
+}
+
+int LudoraDownloadHud::preset() const {
+  if (x % 50 || y % 100)
+    return kHudPresetCount;
+  return x / 50 + 3 * (y / 100);
+}
+
+LudoraDownloadHud ludora_download_hud() {
+  LudoraDownloadHud hud;
+  char buf[512];
   int fd = open(kHudPosition, O_RDONLY);
   if (fd < 0)
-    return false;
-  ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    return hud;
+  ssize_t n = read(fd, buf, sizeof(buf));
   close(fd);
-  if (n <= 0)
-    return false;
-  buf[n] = 0;
-  return strstr(buf, "\"hidden\":1") != nullptr;
+  if (n <= 0 || n == (ssize_t)sizeof(buf))
+    return hud;
+
+  const auto doc = nlohmann::json::parse(buf, buf + n, nullptr, false);
+  if (!doc.is_object())
+    return hud;
+
+  const auto x = doc.find("x"), y = doc.find("y"), hidden = doc.find("hidden");
+  if (x != doc.end() && x->is_number_integer() && *x >= 0 && *x <= 100)
+    hud.x = x->get<int>();
+  if (y != doc.end() && y->is_number_integer() && *y >= 0 && *y <= 100)
+    hud.y = y->get<int>();
+  if (hidden != doc.end())
+    hud.hidden = *hidden == 1 || *hidden == true;
+  return hud;
 }

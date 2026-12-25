@@ -161,8 +161,13 @@ bool step_cheat_tab(int direction) {
 std::string cheat_page_title() {
   std::string tid = running_title_id();
 
+#ifdef __PROSPERO__
+  std::string title = std::string(NAME_SYM) + " " + tr("Game Tools");
+  return tid.empty() ? title : title + " - " + tid;
+#else
   return tid.empty() ? std::string(NAME_SYM) + tr(" Cheats & Patches")
                      : std::string(NAME_SYM) + tr(" Cheats & Patches - ") + tid;
+#endif
 }
 
 #ifdef __ORBIS__

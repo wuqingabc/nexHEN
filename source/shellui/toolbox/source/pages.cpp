@@ -885,7 +885,7 @@ static bool page_resource_for(const std::string &page, const char **file,
   } else if (page == "cheats") {
     *file = "cheats.xml";
     *root = "id_cheats";
-  } else if (page == "ludora_download") {
+  } else if (page == kLudoraDownloadPage) {
     *file = kLudoraDownloadFile;
     *root = kLudoraDownloadId;
   } else if (page == "overlay_order") {
@@ -1019,7 +1019,7 @@ static bool generate_page_xml(const std::string &page, std::string &xml) {
     generate_pkg_queue_xml(xml);
   else if (page == "cheats")
     generate_cheats_xml(xml, cheats_served_shortcut);
-  else if (page == "ludora_download")
+  else if (page == kLudoraDownloadPage)
     generate_ludora_download_xml(xml);
   else if (page == "overlay_order")
     xml = overlay_order_xml();
@@ -1099,7 +1099,8 @@ static MonoObject *make_element_data(const PageRow &row) {
   return data;
 }
 
-static void update_live_row(MonoObject *manager, const PageRow &row) {
+static void update_live_row(MonoObject *manager, const PageRow &row,
+                            bool sync_value) {
   MonoClass *get = find_method_class(manager, "GetElement", 1);
 
   if (!get)
@@ -1123,6 +1124,14 @@ static void update_live_row(MonoObject *manager, const PageRow &row) {
     return;
 
   apply_row_attrs(mono_object_get_class(data), data, row);
+
+  if (sync_value && set_value_method) {
+    const std::string &saved = row.attrs.at("value");
+    if (get_property_value(element, "Value") != saved) {
+      MonoString *value = mono_string_new(Root_Domain, saved.c_str());
+      mono_runtime_invoke(set_value_method, element, (void **)&value, nullptr);
+    }
+  }
 
   if (MonoClass *reset = find_method_class(manager, "ResetMenuItem", 1))
     Invoke<void>(pui_img, reset, manager, "ResetMenuItem",
@@ -1159,8 +1168,8 @@ static void retitle_page(MonoObject *manager, const std::string &title) {
     Invoke<void>(pui_img, reset, page, "ResetHeader");
 }
 
-static bool refresh_rows_in_place(MonoObject *manager,
-                                  const std::string &page) {
+static bool refresh_rows_in_place(MonoObject *manager, const std::string &page,
+                                  bool resync_values = false) {
   std::vector<PageRow> old_rows;
   std::vector<PageRow> new_rows;
   std::string fresh;
@@ -1206,8 +1215,9 @@ static bool refresh_rows_in_place(MonoObject *manager,
     const PageRow *before = find_row(old_rows, row);
 
     if (before) {
-      if (before->attrs != row.attrs)
-        update_live_row(manager, row);
+      bool sync_value = page == kLudoraDownloadPage && row.attrs.contains("value");
+      if (before->attrs != row.attrs || (sync_value && resync_values))
+        update_live_row(manager, row, sync_value);
     } else if (MonoObject *data = make_element_data(row)) {
       if (previous.empty() && !first_kept.empty() && insert)
         Invoke<void>(pui_img, insert, manager, "InsertMenuItem", data,
@@ -1331,14 +1341,42 @@ void sync_debug_row() {
   }
 }
 
-void run_pending_page_refresh() {
-  if (!refresh_manager)
+static bool is_download_page(MonoObject *manager) {
+  MonoClass *klass = find_property_class(manager, "CurrentScene");
+  MonoRoot scene(klass ? get_property_object(klass, manager, "CurrentScene")
+                       : nullptr);
+  return scene.get() && get_property_value(scene.get(), "Id") == kLudoraDownloadId;
+}
+
+static void refresh_open_download_page() {
+  static uint64_t next_refresh;
+  const uint64_t now = uptime_ms();
+  if (now < next_refresh)
     return;
+
+  next_refresh = now + 1000;
+  MonoClass *klass = settings_class("UIManager");
+  MonoRoot manager(klass ? Get_Property<MonoObject *>(klass, nullptr, "Instance")
+                         : nullptr);
+  if (manager.get() && is_download_page(manager.get()))
+    refresh_rows_in_place(manager.get(), kLudoraDownloadPage);
+}
+
+void run_pending_page_refresh() {
+  bool download_pending = ludora_download_command_pending();
+  if (!refresh_manager) {
+    if (!download_pending)
+      refresh_open_download_page();
+    return;
+  }
 
   if (refresh_delay > 0) {
     refresh_delay--;
     return;
   }
+
+  if (refresh_page == kLudoraDownloadPage && download_pending)
+    return;
 
   MonoObject *manager = mono_gchandle_get_target(refresh_manager);
 
@@ -1349,6 +1387,13 @@ void run_pending_page_refresh() {
     hen_log(WARN, "[Refresh] Dropped the refresh of %s: %s",
             refresh_page.c_str(),
             manager ? "no resource for that page" : "the UI manager is gone");
+    end_page_refresh();
+    return;
+  }
+
+  if (refresh_page == kLudoraDownloadPage) {
+    if (is_download_page(manager))
+      refresh_rows_in_place(manager, refresh_page, true);
     end_page_refresh();
     return;
   }

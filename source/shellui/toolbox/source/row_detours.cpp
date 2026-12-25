@@ -641,7 +641,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     // Ludora download panel rows. The id is already lowercased above, so these
     // prefixes match the download.xml ids exactly.
     if (ludora_download_action(id, value))
-      queue_page_refresh(element, open_page.c_str());
+      queue_page_refresh(element, kLudoraDownloadPage);
   }
 
   return OnPress_orig(Instance, element, e);

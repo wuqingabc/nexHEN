@@ -110,10 +110,26 @@ unsigned number_setting(unsigned index);
 void save_number_setting(unsigned index, unsigned value);
 
 // Ludora download panel (download.cpp), shared by PS4 and PS5.
-const char *ludora_download_mode_text();
+struct LudoraDownloadPolicy {
+  int mode = -1;
+  int bytes_per_second = 0;
+};
+LudoraDownloadPolicy ludora_download_policy();
+int ludora_download_duration();
 bool ludora_download_action(const std::string &id, const std::string &value);
+bool ludora_download_command_pending();
 std::string ludora_download_status();
-bool ludora_download_hud_hidden();
+std::string ludora_download_hud_text();
+enum class LudoraTransferAction { None, Pause, Resume };
+LudoraTransferAction ludora_download_transfer_action();
+
+struct LudoraDownloadHud {
+  int x = 0;
+  int y = 100;
+  bool hidden = false;
+  int preset() const;
+};
+LudoraDownloadHud ludora_download_hud();
 
 #ifdef __ORBIS__
 
