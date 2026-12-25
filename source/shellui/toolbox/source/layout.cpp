@@ -44,6 +44,9 @@ const char kPluginsXml[] = {
 const char kCheatsXml[] = {
 #embed "../xml/cheats.xml"
     , 0};
+const char kDownloadXml[] = {
+#embed "../xml/download.xml"
+    , 0};
 const char kConfigXml[] = {
 #embed "../xml/config.xml"
     , 0};
@@ -64,7 +67,8 @@ struct LayoutFile {
 constexpr LayoutFile layout_files[] = {
     {"toolbox.xml", kToolboxXml},   {"packages.xml", kPackagesXml},
     {"payloads.xml", kPayloadsXml}, {"plugins.xml", kPluginsXml},
-    {"cheats.xml", kCheatsXml},     {"config.xml", kConfigXml},
+    {"cheats.xml", kCheatsXml},     {"download.xml", kDownloadXml},
+    {"config.xml", kConfigXml},
     {"debug.xml", kDebugXml},       {"about.xml", kAboutXml},
 };
 

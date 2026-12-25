@@ -183,6 +183,11 @@ void settings_press_detour(MonoObject *instance, MonoObject *element,
     if (queue_payload_action(id, get_property_value(element, "Value")))
       return;
 
+    if (ludora_download_action(id, get_property_value(element, "Value"))) {
+      refresh_soon();
+      return;
+    }
+
     if (apply_overlay_choice(id, get_property_value(element, "Value")))
       return;
 
@@ -632,6 +637,11 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
         }
       }
     }
+  } else if (id.starts_with("id_ludora_dl_")) {
+    // Ludora download panel rows. The id is already lowercased above, so these
+    // prefixes match the download.xml ids exactly.
+    if (ludora_download_action(id, value))
+      queue_page_refresh(element, open_page.c_str());
   }
 
   return OnPress_orig(Instance, element, e);

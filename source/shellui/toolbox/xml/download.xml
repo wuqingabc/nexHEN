@@ -1,0 +1,38 @@
+<!--
+Copyright (C) 2026 ItsJokerZz
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 3, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not, see
+<http://www.gnu.org/licenses/>.
+-->
+<toolbox>
+  <setting_list id="id_ludora_download" title="Download" detail="Download speed and the in-game overlay" icon="download" console="ps5">
+    <message id="id_ludora_dl_status" title="No active download" detail="Open Ludora to start a download, then manage its speed here"/>
+    <list id="id_ludora_dl_mode" title="Speed" detail="How much bandwidth the download may use">
+      <list_item id="id_ludora_dl_mode_auto" title="Smart"/>
+      <list_item id="id_ludora_dl_mode_full" title="Full Speed"/>
+      <list_item id="id_ludora_dl_mode_balanced" title="Balanced"/>
+      <list_item id="id_ludora_dl_mode_game" title="Game First"/>
+      <list_item id="id_ludora_dl_mode_online" title="Online First"/>
+    </list>
+    <button id="id_ludora_dl_toggle" title="Pause Download" detail="Pause the current transfer; manual resume only" when="game"/>
+    <list id="id_ludora_dl_duration" title="Duration" detail="How long a temporary speed lasts">
+      <list_item id="id_ludora_dl_duration_auto" title="Auto"/>
+      <list_item id="id_ludora_dl_duration_15" title="15 minutes"/>
+      <list_item id="id_ludora_dl_duration_30" title="30 minutes"/>
+      <list_item id="id_ludora_dl_duration_60" title="60 minutes"/>
+    </list>
+    <toggle_switch id="id_ludora_dl_hud" title="Show Download Overlay" detail="A read-only speed line drawn over the game" console="ps5"/>
+    <button id="id_ludora_dl_restore" title="Restore Default" detail="End the temporary limit and return to Smart"/>
+  </setting_list>
+</toolbox>

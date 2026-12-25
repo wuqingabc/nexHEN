@@ -109,6 +109,12 @@ int number_setting_index(const std::string &id);
 unsigned number_setting(unsigned index);
 void save_number_setting(unsigned index, unsigned value);
 
+// Ludora download panel (download.cpp), shared by PS4 and PS5.
+const char *ludora_download_mode_text();
+bool ludora_download_action(const std::string &id, const std::string &value);
+std::string ludora_download_status();
+bool ludora_download_hud_hidden();
+
 #ifdef __ORBIS__
 
 struct ToolboxRow {

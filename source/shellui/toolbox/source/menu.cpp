@@ -106,6 +106,13 @@ std::string item_detail(const ToolboxItem &item) {
   if (!strcmp(item.id, "id_config_fan_reset"))
     return fan_reset_text();
 
+  if (!strcmp(item.id, "id_ludora_dl_status")) {
+    std::string status = ludora_download_status();
+    if (!status.empty())
+      return status;
+    return item.detail;
+  }
+
 #ifdef __ORBIS__
   std::string text;
 
@@ -163,6 +170,24 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
   if (!strcmp(item.type, "list_item"))
     element->SetAttribute("value", list_value++);
 
+  // Ludora download speed list: show the service's current mode instead of a
+  // fixed default. Applies to both consoles; the value is the list_item index.
+  if (!strcmp(item.id, "id_ludora_dl_mode")) {
+    const char *mode = ludora_download_mode_text();
+    if (mode) {
+      int index = 0;
+      if (!strcmp(mode, "Full Speed"))
+        index = 1;
+      else if (!strcmp(mode, "Balanced"))
+        index = 2;
+      else if (!strcmp(mode, "Game First"))
+        index = 3;
+      else if (!strcmp(mode, "Online First"))
+        index = 4;
+      element->SetAttribute("value", std::to_string(index).c_str());
+    }
+  }
+
 #ifdef __ORBIS__
   if (is_toolbox_placeholder(item.id))
     element->SetAttribute("enabled", false);
@@ -177,8 +202,14 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
                                        : 0);
 #endif
 #ifdef __PROSPERO__
-  if (!strcmp(item.type, "toggle_switch"))
-    element->SetAttribute("value", "0");
+  if (!strcmp(item.type, "toggle_switch")) {
+    // The Ludora overlay toggle reflects the saved hud-position.json state;
+    // everything else is a plain off default until a setting backs it.
+    if (!strcmp(item.id, "id_ludora_dl_hud"))
+      element->SetAttribute("value", ludora_download_hud_hidden() ? "0" : "1");
+    else
+      element->SetAttribute("value", "0");
+  }
 #endif
 
   append_about_page(doc, element, item.id);

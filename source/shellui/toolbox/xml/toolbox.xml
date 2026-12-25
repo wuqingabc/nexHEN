@@ -20,6 +20,7 @@ along with this program; see the file COPYING. If not, see
   <include file="payloads.xml"/>
   <include file="plugins.xml"/>
   <include file="cheats.xml"/>
+  <include file="download.xml"/>
   <include file="config.xml"/>
   <include file="debug.xml"/>
   <button id="id_button_update_toolbox" title="Update {NAME_SYM}" detail="Checks for and installs updates" icon="update"/>
