@@ -27,6 +27,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "defs.h"
 #include "funcs.h"
+#include "helpers.h"
 
 #include "overlay.h"
 #include "shellui_hooks.h"
@@ -423,6 +424,21 @@ unsigned sample_busy;
 uint32_t game_root;
 uint32_t game_panel;
 uint32_t game_accent;
+
+#ifdef __PROSPERO__
+constexpr const char *kDownloadHudPanel = "id_ludora_download_hud_panel";
+uint32_t download_hud_root;
+uint32_t download_hud_panel;
+uint32_t download_hud_label;
+std::string download_hud_text;
+
+void clear_download_hud() {
+  remove_widget(&download_hud_panel);
+  release_handle(&download_hud_label);
+  release_handle(&download_hud_root);
+  download_hud_text.clear();
+}
+#endif
 
 struct Row {
   uint32_t caption;
@@ -862,12 +878,21 @@ void sample_overlay(time_t now) {
 }
 
 void remove_game_overlay() {
+#ifdef __PROSPERO__
+  if (!game_root && !download_hud_root)
+    return;
+#else
   if (!game_root)
     return;
-
+#endif
   MonoRoot root(scene_root("Game"));
 
-  forget_widgets(root.get() && handle_target(game_root) == root.get());
+#ifdef __PROSPERO__
+  if (download_hud_root)
+    clear_download_hud();
+#endif
+  if (game_root)
+    forget_widgets(root.get() && handle_target(game_root) == root.get());
 }
 
 bool game_overlay_settling() {
@@ -929,11 +954,77 @@ float safe_area_ratio() {
   return ratio;
 }
 
+#ifdef __PROSPERO__
+namespace {
+float download_hud_axis(float extent, float size, float safe, int percent) {
+  const float inset = extent * (1.0f - safe) / 2.0f + kMargin;
+  const float travel = std::max(0.0f, extent - 2.0f * inset - size);
+  return inset + travel * percent / 100.0f;
+}
+
+void update_download_hud(MonoObject *root) {
+  if (download_hud_root && handle_target(download_hud_root) != root)
+    clear_download_hud();
+  if (!root)
+    return;
+
+  const std::string text = ludora_download_hud_text();
+  const auto settings = text.empty() ? LudoraDownloadHud{} : ludora_download_hud();
+  if (text.empty() || settings.hidden) {
+    if (download_hud_root)
+      clear_download_hud();
+    return;
+  }
+
+  constexpr float padding = 8.0f;
+  constexpr float height = 40.0f;
+  if (!download_hud_panel) {
+    remove_named(root, kDownloadHudPanel);
+    MonoRoot panel(create_panel(kDownloadHudPanel, 0, 0, 0, height, 0, 0, 0, 0.72f));
+    MonoRoot label(create_label("id_ludora_download_hud_text", padding, padding,
+                               text.c_str(), create_ui_font(18, 0, 0), 0, 0,
+                               1, 1, 1, 1));
+    if (!panel.get() || !label.get() ||
+        !widget_append_child(panel.get(), label.get()) ||
+        !widget_append_child(root, panel.get()))
+      return;
+
+    download_hud_root = keep(root);
+    download_hud_panel = keep(panel.get());
+    download_hud_label = keep(label.get());
+    download_hud_text = text;
+    hen_log(INFO, "[Ludora HUD] Attached to the game overlay");
+  } else if (text != download_hud_text) {
+    set_text(handle_target(download_hud_label), text.c_str());
+    download_hud_text = text;
+  }
+
+  float screen_width = Get_Property<float>(widget_class(), root, "Width");
+  float screen_height = Get_Property<float>(widget_class(), root, "Height");
+  if (screen_width < 640.0f)
+    screen_width = kScreenWidth;
+  if (screen_height < 360.0f)
+    screen_height = kScreenHeight;
+
+  const float safe = safe_area_ratio();
+  const float width = std::clamp(16.0f + (float)text.size() * 9.0f, 160.0f, 360.0f);
+  Set_Property(panel_class(), handle_target(download_hud_panel), "Width", width);
+  place(panel_class(), download_hud_panel,
+        download_hud_axis(screen_width, width, safe, settings.x),
+        download_hud_axis(screen_height, height, safe, settings.y));
+}
+} // namespace
+#endif
+
 void update_game_overlay() {
   OverlaySettings settings = overlay_settings();
   uint64_t options = settings.options;
 
   MonoRoot root(scene_root("Game"));
+
+#ifdef __PROSPERO__
+  update_download_hud(root.get());
+#endif
 
   if ((options & SHELLUI_OPTION_GAME) && fps_headset(running_app()))
     options &= ~(uint64_t)SHELLUI_OPTION_GAME;

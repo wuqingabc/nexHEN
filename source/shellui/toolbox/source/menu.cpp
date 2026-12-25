@@ -100,6 +100,11 @@ std::string item_title(const ToolboxItem &item) {
   if (!strcmp(item.id, "id_install_ludora"))
     return ludora_app_installed() ? "Check Ludora Update" : "Install Ludora";
 
+#ifdef __PROSPERO__
+  if (!strcmp(item.id, "id_cheats"))
+    return "Game Tools";
+#endif
+
   return item.title;
 }
 
@@ -133,7 +138,8 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
     std::string status = ludora_download_status();
 
     if (!status.empty()) {
-      add_label(doc, list, item.id, status);
+      add_row(doc, list, "label", item.id, status, "", nullptr)
+          ->SetAttribute("second_title", "");
       return;
     }
   }
@@ -173,24 +179,6 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
   if (!strcmp(item.type, "list_item"))
     element->SetAttribute("value", list_value++);
 
-  // Ludora download speed list: show the service's current mode instead of a
-  // fixed default. Applies to both consoles; the value is the list_item index.
-  if (!strcmp(item.id, "id_ludora_dl_mode")) {
-    const char *mode = ludora_download_mode_text();
-    if (mode) {
-      int index = 0;
-      if (!strcmp(mode, "Full Speed"))
-        index = 1;
-      else if (!strcmp(mode, "Balanced"))
-        index = 2;
-      else if (!strcmp(mode, "Game First"))
-        index = 3;
-      else if (!strcmp(mode, "Online First"))
-        index = 4;
-      element->SetAttribute("value", std::to_string(index).c_str());
-    }
-  }
-
 #ifdef __ORBIS__
   if (is_toolbox_placeholder(item.id))
     element->SetAttribute("enabled", false);
@@ -205,13 +193,33 @@ void append_item(XMLDocument &doc, XMLElement *list, const ToolboxItem &item,
                                        : 0);
 #endif
 #ifdef __PROSPERO__
-  if (!strcmp(item.type, "toggle_switch")) {
-    // The Ludora overlay toggle reflects the saved hud-position.json state;
-    // everything else is a plain off default until a setting backs it.
-    if (!strcmp(item.id, "id_ludora_dl_hud"))
-      element->SetAttribute("value", ludora_download_hud_hidden() ? "0" : "1");
-    else
-      element->SetAttribute("value", "0");
+  if (!strcmp(item.id, "id_ludora_dl_mode")) {
+    const auto policy = ludora_download_policy();
+    if (policy.mode < 0) {
+      element->SetAttribute("second_title", tr("Download service unavailable"));
+    } else {
+      element->SetAttribute("value", policy.mode);
+      if (policy.bytes_per_second == 0) {
+        element->SetAttribute("second_title", tr("Current limit: Unlimited"));
+      } else {
+        char limit[80];
+        snprintf(limit, sizeof(limit), tr("Current limit: %.1f MB/s"),
+                 policy.bytes_per_second / 1000000.0);
+        element->SetAttribute("second_title", limit);
+      }
+    }
+  } else if (!strcmp(item.id, "id_ludora_dl_duration")) {
+    element->SetAttribute("value", ludora_download_duration());
+  } else if (!strcmp(item.id, "id_ludora_dl_hud_position")) {
+    const LudoraDownloadHud hud = ludora_download_hud();
+    std::string position = "X " + std::to_string(hud.x) + "% · Y " +
+                           std::to_string(hud.y) + "%";
+    element->SetAttribute("value", hud.preset());
+    element->SetAttribute("second_title", position.c_str());
+  } else if (!strcmp(item.type, "toggle_switch")) {
+    bool show = !strcmp(item.id, "id_ludora_dl_hud") &&
+                !ludora_download_hud().hidden;
+    element->SetAttribute("value", show ? "1" : "0");
   }
 #endif
 
@@ -246,6 +254,9 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
                         : !strcmp(page, "id_config_overlay_colors") ? "colors"
                         : !strcmp(page, "id_system")                ? "system"
                                                                     : nullptr;
+  const auto download_action = !strcmp(page, kLudoraDownloadId)
+                                   ? ludora_download_transfer_action()
+                                   : LudoraTransferAction::None;
 #endif
 
   for (const ToolboxItem &item : toolbox_items()) {
@@ -263,6 +274,12 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
       continue;
 
 #ifdef __PROSPERO__
+    if ((!strcmp(item.id, "id_ludora_dl_pause") &&
+         download_action != LudoraTransferAction::Pause) ||
+        (!strcmp(item.id, "id_ludora_dl_resume") &&
+         download_action != LudoraTransferAction::Resume))
+      continue;
+
     if (tracked) {
       select_row_page(tracked);
       note_row(item.id, icon_for(item) ? kRowPitchTall : kRowPitchCompact);
@@ -274,6 +291,15 @@ void append_page(XMLDocument &doc, XMLElement *list, const char *page) {
 
   if (!strcmp(page, "id_pkg_installer"))
     append_packages(doc, list);
+
+#ifdef __PROSPERO__
+  if (!strcmp(page, "id_cheats")) {
+    // Share can go directly to Game Tools or open the toolbox home.
+    const ToolboxItem &downloads = item_for(kLudoraDownloadId);
+    if (*downloads.id && !*downloads.parent)
+      append_item(doc, list, downloads, list_value);
+  }
+#endif
 
 #ifdef __ORBIS__
   if (!strcmp(page, "id_auto_payloads") || !strcmp(page, "id_plugins") ||

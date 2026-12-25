@@ -16,23 +16,39 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 -->
 <toolbox>
-  <setting_list id="id_ludora_download" title="Download" detail="Download speed and the in-game overlay" icon="download" console="ps5">
+  <setting_list id="id_ludora_download" title="Ludora Task Downloads" detail="Download speed and the in-game overlay" icon="download" console="ps5">
     <label id="id_ludora_dl_status" title="No active download" detail="Open Ludora to start a download, then manage its speed here"/>
-    <list id="id_ludora_dl_mode" title="Speed" detail="How much bandwidth the download may use">
+    <list id="id_ludora_dl_duration" title="Duration" detail="Choose the duration before applying a speed mode">
+      <list_item id="id_ludora_dl_duration_auto" title="Auto"/>
+      <list_item id="id_ludora_dl_duration_15" title="15 minutes"/>
+      <list_item id="id_ludora_dl_duration_30" title="30 minutes"/>
+      <list_item id="id_ludora_dl_duration_60" title="60 minutes"/>
+    </list>
+    <list id="id_ludora_dl_mode" title="Speed">
       <list_item id="id_ludora_dl_mode_auto" title="Smart"/>
       <list_item id="id_ludora_dl_mode_full" title="Full Speed"/>
       <list_item id="id_ludora_dl_mode_balanced" title="Balanced"/>
       <list_item id="id_ludora_dl_mode_game" title="Game First"/>
       <list_item id="id_ludora_dl_mode_online" title="Online First"/>
     </list>
-    <button id="id_ludora_dl_toggle" title="Pause Download" detail="Pause the current transfer; manual resume only" when="game"/>
-    <list id="id_ludora_dl_duration" title="Duration" detail="How long a temporary speed lasts">
-      <list_item id="id_ludora_dl_duration_auto" title="Auto"/>
-      <list_item id="id_ludora_dl_duration_15" title="15 minutes"/>
-      <list_item id="id_ludora_dl_duration_30" title="30 minutes"/>
-      <list_item id="id_ludora_dl_duration_60" title="60 minutes"/>
+    <button id="id_ludora_dl_pause" title="Pause Download" detail="Pause the current transfer; manual resume only"/>
+    <button id="id_ludora_dl_resume" title="Resume Download"/>
+    <button id="id_ludora_dl_restore" title="Restore Default" detail="End the temporary limit and restore the default speed mode"/>
+    <toggle_switch id="id_ludora_dl_hud" title="Show Download Overlay" detail="A read-only speed line drawn over the game"/>
+    <list id="id_ludora_dl_hud_position" title="Download Overlay Position">
+      <list_item id="id_ludora_dl_hud_position_tl" title="Top Left"/>
+      <list_item id="id_ludora_dl_hud_position_tc" title="Top Center"/>
+      <list_item id="id_ludora_dl_hud_position_tr" title="Top Right"/>
+      <list_item id="id_ludora_dl_hud_position_bl" title="Bottom Left"/>
+      <list_item id="id_ludora_dl_hud_position_bc" title="Bottom Center"/>
+      <list_item id="id_ludora_dl_hud_position_br" title="Bottom Right"/>
+      <list_item id="id_ludora_dl_hud_position_custom" title="Custom Position"/>
     </list>
-    <toggle_switch id="id_ludora_dl_hud" title="Show Download Overlay" detail="A read-only speed line drawn over the game" console="ps5"/>
-    <button id="id_ludora_dl_restore" title="Restore Default" detail="End the temporary limit and return to Smart"/>
+    <button id="id_ludora_dl_hud_left" title="Move Left" detail="Move the download overlay by 1%"/>
+    <button id="id_ludora_dl_hud_right" title="Move Right" detail="Move the download overlay by 1%"/>
+    <button id="id_ludora_dl_hud_up" title="Move Up" detail="Move the download overlay by 1%"/>
+    <button id="id_ludora_dl_hud_down" title="Move Down" detail="Move the download overlay by 1%"/>
+    <button id="id_ludora_dl_hud_reset" title="Reset Overlay Position" detail="Move the download overlay to the bottom left"/>
+    <button id="id_ludora_dl_hud_preview" title="Preview Download Overlay" detail="Return to the game to preview the download overlay"/>
   </setting_list>
 </toolbox>

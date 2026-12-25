@@ -471,7 +471,7 @@ uint64_t manifest_stream_detour(uint64_t Instance, MonoString *FileName) {
   else if (is_cheats_settings)
     open_page = "cheats";
   else if (is_ludora_download)
-    open_page = "ludora_download";
+    open_page = kLudoraDownloadPage;
   else if (is_overlay_order)
     open_page = "overlay_order";
   else if (is_folder_sort)
