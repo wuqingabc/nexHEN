@@ -26,6 +26,7 @@ along with this program; see the file COPYING. If not, see
 #include "system_includes.h"
 
 #include "defs.h"
+#include "folders.h"
 #include "funcs.h"
 #include "helpers.h"
 
@@ -968,7 +969,9 @@ void update_download_hud(MonoObject *root) {
   if (!root)
     return;
 
-  const std::string text = ludora_download_hud_text();
+  const bool preview_visible = Get_Property<bool>(widget_class(), root, "Visible") &&
+                               !settings_page_open();
+  const std::string text = ludora_download_hud_text(preview_visible);
   const auto settings = text.empty() ? LudoraDownloadHud{} : ludora_download_hud();
   if (text.empty() || settings.hidden) {
     if (download_hud_root)
@@ -1012,6 +1015,8 @@ void update_download_hud(MonoObject *root) {
   place(panel_class(), download_hud_panel,
         download_hud_axis(screen_width, width, safe, settings.x),
         download_hud_axis(screen_height, height, safe, settings.y));
+  if (preview_visible)
+    ludora_download_hud_presented();
 }
 } // namespace
 #endif
