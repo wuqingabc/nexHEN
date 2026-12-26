@@ -523,7 +523,6 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       }
     }
   }
-  }
 
   int irc = appinst_install(
       remote_target(target) ? package_url(target) : target, label,
