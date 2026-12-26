@@ -596,6 +596,22 @@ constexpr Entry kTranslations[] = {
     {"Could not turn on 120Hz for %s", "无法为 %s 开启 120Hz"},
     {"%s for %s", "%s（%s）"},
     {"The bundle dumper could not be started", "无法启动系统 UI Bundle 转储工具"},
+    {"%s cannot run at 120Hz", "%s 无法以 120Hz 运行"},
+    {"%s changes a system library, so it was not applied",
+     "%s 会修改系统库，因此未应用"},
+    {"%s did not start in Pro mode; close it and start it again to use its Pro patches",
+     "%s 未以 Pro 模式启动；请关闭后重新启动以使用其 Pro 补丁"},
+    {"%s is still loading, try again in a moment", "%s 仍在加载，请稍后再试"},
+    {"%s was stopped but is stuck closing. Restart the console to clear it.",
+     "%s 已停止但卡在关闭中。请重启主机以清除。"},
+    {"120Hz is on for %s", "已为 %s 开启 120Hz"},
+    {"Pro mode could not be turned on; restart the console and try again",
+     "无法开启 Pro 模式；请重启主机再试"},
+    {"This display does not support 120Hz", "此显示器不支持 120Hz"},
+    {"This firmware locks the code of %s, so %s was not applied",
+     "此固件锁定了 %s 的代码，因此 %s 未应用"},
+    {"Update failed: %s", "更新失败：%s"},
+    {"Update not confirmed: %s", "更新未确认：%s"},
 };
 
 int console_lang() {

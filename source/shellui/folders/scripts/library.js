@@ -1418,7 +1418,7 @@ along with this program; see the file COPYING. If not, see
     if (title !== g.__nexhenRunningTitle)
       return null;
 
-    var label = g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+    var label = tr(g.__nexhenRunningMedia ? "Close Media" : "Close Game");
 
     once("relabel|" + title,
          "play button for " + title + " now reads " + label);
