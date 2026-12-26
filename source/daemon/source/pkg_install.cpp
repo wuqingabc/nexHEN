@@ -39,7 +39,14 @@ along with this program; see the file COPYING. If not, see
 #ifdef __PROSPERO__
 
 #define SHELLCORE_AUTH_ID 0x3800000000000010
+#define SYSTEM_AUTH_ID 0x4801000000000013
 #define UCRED_AUTHID_OFF 0x58
+
+static uintptr_t install_auth_id() {
+  const bool system_auth = kernel_get_fw_version() >= 0x10000000;
+
+  return system_auth ? SYSTEM_AUTH_ID : SHELLCORE_AUTH_ID;
+}
 
 static uintptr_t g_ucred_addr = 0;
 static uintptr_t g_orig_authid = 0;
@@ -68,7 +75,7 @@ struct AuthGuard {
     if (!auth_cache_init())
       return;
 
-    uintptr_t elevated = SHELLCORE_AUTH_ID;
+    uintptr_t elevated = install_auth_id();
 
     active = kernel_copyin(&elevated, g_ucred_addr + UCRED_AUTHID_OFF,
                            sizeof(uintptr_t)) == 0;
@@ -117,6 +124,49 @@ static std::string content_title_id(const std::string &cid) {
     return "";
 
   return cid.substr(dash + 1, us - dash - 1);
+}
+
+enum class UpdateVerdict { Applied, DidNotApply, Regressed, Inconclusive };
+
+static std::string update_version(const std::string &title) {
+  const std::string app = sfo_text(
+      read_text_file("/system_data/priv/appmeta/" + title + "/param.sfo"),
+      "APP_VER");
+
+  return app.empty() ? installed_version(title) : app;
+}
+
+static UpdateVerdict check_update_version(const std::string &title,
+                                          const std::string &before,
+                                          const std::string &package) {
+  if (title.empty() || before.empty() || package.empty())
+    return UpdateVerdict::Inconclusive;
+
+  const std::string after = update_version(title);
+
+  if (after.empty())
+    return UpdateVerdict::Inconclusive;
+
+  const std::vector<int> before_parts = version_parts(before);
+  const std::vector<int> after_parts = version_parts(after);
+  const std::vector<int> package_parts = version_parts(package);
+
+  if (before_parts.empty() || after_parts.empty() || package_parts.empty())
+    return UpdateVerdict::Inconclusive;
+
+  if (after_parts < before_parts)
+    return UpdateVerdict::Regressed;
+
+  if (package_parts <= before_parts)
+    return UpdateVerdict::Inconclusive;
+
+  if (after_parts >= package_parts)
+    return UpdateVerdict::Applied;
+
+  if (after_parts > before_parts)
+    return UpdateVerdict::Inconclusive;
+
+  return UpdateVerdict::DidNotApply;
 }
 
 static bool resolve_appinst(int handle, const char *name, void **out) {
@@ -173,6 +223,11 @@ static bool appinst_init() {
   if (!sceAppInstUtilInitialize_f || !sceAppInstUtilInstallByPackage_f ||
       !sceAppInstUtilGetInstallStatus_f)
     return false;
+
+  hen_log(INFO, "[PKG] Installer authid: %s (firmware %x.%02x)",
+          install_auth_id() == SYSTEM_AUTH_ID ? "SYSTEM" : "ShellCore",
+          (kernel_get_fw_version() >> 24) & 0xff,
+          (kernel_get_fw_version() >> 16) & 0xff);
 
   int ret = sceAppInstUtilInitialize_f();
 
@@ -246,6 +301,8 @@ static std::string installed_title_version(const std::string &title_id) {
 
 static int appinst_install(const std::string &uri, const std::string &name,
                            std::string &content_id_out) {
+  AuthGuard auth;
+
   if (!appinst_init())
     return -1;
 
@@ -261,20 +318,19 @@ static int appinst_install(const std::string &uri, const std::string &name,
 
   SceAppInstallMetaInfo meta{};
 
-  meta.uri = uri.c_str();
+  static std::string saved_uri, saved_name;
+
+  saved_uri = uri;
+  saved_name = name;
+
+  meta.uri = saved_uri.c_str();
   meta.ex_uri = "";
   meta.playgo_scenario_id = "";
   meta.content_id = "";
-  meta.content_name = name.c_str();
+  meta.content_name = saved_name.c_str();
   meta.icon_url = "";
 
-  int ret;
-
-  {
-    AuthGuard auth;
-
-    ret = sceAppInstUtilInstallByPackage_f(&meta, &pkg_info, playgo);
-  }
+  int ret = sceAppInstUtilInstallByPackage_f(&meta, &pkg_info, playgo);
 
   free(playgo);
 
@@ -386,6 +442,11 @@ static uint64_t pub_u64(const std::string &pub, const char *key, bool *found) {
 }
 
 static uint64_t pkg_declared_size(const std::string &path) {
+  uint64_t declared = read_package_size(path);
+
+  if (declared)
+    return declared;
+
   const std::string pub = sfo_text(read_package_sfo(path), "PUBTOOLINFO");
 
   bool have = false;
@@ -428,6 +489,16 @@ bool run_install(int id, const std::string &target, const std::string &label) {
   std::string content_id;
   bool finished = false;
 
+  std::string package_version, package_title, version_before;
+
+  if (!remote_target(target)) {
+    package_version = read_package_version(target);
+    package_title = content_title_id(read_package_content_id(target));
+
+    if (!package_title.empty())
+      version_before = update_version(package_title);
+  }
+
   // 已装且版本相同/更新则跳过,避免 BGFT 注册返回 conflict(0x80990088)。
   // 只对本地文件做(远程 URL 读不到本地 param.sfo)。
   if (!target.starts_with("http")) {
@@ -452,6 +523,7 @@ bool run_install(int id, const std::string &target, const std::string &label) {
       }
     }
   }
+  }
 
   int irc = appinst_install(
       remote_target(target) ? package_url(target) : target, label,
@@ -465,6 +537,17 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     notify("Install failed: %s (0x%08X)", label.c_str(), (uint32_t)irc);
     return false;
   }
+
+  if (package_title.empty()) {
+    package_title = content_title_id(content_id);
+
+    if (!package_title.empty())
+      version_before = update_version(package_title);
+  }
+
+  const bool update_checkable =
+      !version_parts(version_before).empty() &&
+      version_parts(package_version) > version_parts(version_before);
 
   double last_pct = 0;
   std::string last_status;
@@ -590,14 +673,35 @@ bool run_install(int id, const std::string &target, const std::string &label) {
         pct > first_pct + 0.01)
       engaged = true;
 
-    if (!engaged && ++idle_polls > (preexisting ? 15 : 60)) {
-      if (preexisting) {
+    if (!engaged && preexisting &&
+        check_update_version(package_title, version_before,
+                             package_version) == UpdateVerdict::Applied) {
+      hen_log(INFO, "[PKG] %s applied; %s is now at %s", label.c_str(),
+              package_title.c_str(), package_version.c_str());
+      set_state(id, QState::Done);
+      finished = true;
+      break;
+    }
+
+    if (!engaged &&
+        ++idle_polls > (preexisting ? (update_checkable ? 1800 : 15) : 60)) {
+      if (preexisting && !update_checkable) {
         hen_log(INFO,
                 "[PKG] %s handed to the console - update progress is "
                 "not reported through GetInstallStatus",
                 label.c_str());
         set_state(id, QState::Done,
                   "Handed to console - watch Downloads for progress");
+        break;
+      }
+
+      if (preexisting) {
+        hen_log(WARN,
+                "[PKG] %s did not report update progress (status '%s', "
+                "%.1f%%) - package kept",
+                label.c_str(), status.c_str(), first_pct);
+        set_state(id, QState::Error, "Update not confirmed - check Downloads");
+        notify("Update not confirmed: %s", label.c_str());
         break;
       }
 
@@ -621,8 +725,25 @@ bool run_install(int id, const std::string &target, const std::string &label) {
     if (remote_target(target))
       set_download(id, done, total);
 
-    if (status == "playable" &&
-        (!preexisting || (engaged && (left_playable || pct >= 99.99)))) {
+    if (status == "playable" && (!preexisting || (engaged && left_playable))) {
+      if (preexisting) {
+        const UpdateVerdict verdict = check_update_version(
+            package_title, version_before, package_version);
+
+        if (verdict == UpdateVerdict::Regressed ||
+            verdict == UpdateVerdict::DidNotApply) {
+          const char *message =
+              verdict == UpdateVerdict::Regressed
+                  ? "Update version went backwards - package kept"
+                  : "Update did not apply - package kept";
+
+          hen_log(WARN, "[PKG] %s %s", label.c_str(), message);
+          set_state(id, QState::Error, message);
+          notify("Update failed: %s", label.c_str());
+          break;
+        }
+      }
+
       set_state(id, QState::Done);
       finished = true;
       break;

@@ -47,9 +47,10 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
   - **Running Processes**: the system processes that are running, such as ShellUI, with how many plugins each has loaded; open one and press a plugin to load or unload it in that process
   - A page for each folder with plugins, such as **nexHEN Plugins** (`/data/nexHEN/plugins`) or `/data/GoldHEN/plugins`; with a game running, press a plugin to load or unload it. ELF plugins stay loaded until the game closes
 - **Cheats & Patches**: the cheats for the running game; press one to turn it on or off, switch cheat files with L1 and R1
+  - **Plugins**: the same page as the game's row in Plugin Autoload. Opened from a game's options menu, this is for that game, running or not
   - **Patches**: the patches for the game's installed version, in the format of illusionyy's [ps-patch-system](https://github.com/illusionyy/ps-patch-system); press one to turn it on or off. It applies the next time the game starts and stays applied in that game until it closes. Turning it off stops it being applied the next time the game starts; it does not undo it in the running game. Opened from a game's options menu, this shows that game's patches, running or not
     - **Download Patches**: the latest patches from the Patch Source, into its own folder in `/data/nexHEN/patches`. Downloading from one source removes the patches downloaded from the other
-    - **Patch Source**: illusionyy ([PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch)) or [shadPS4](https://github.com/shadps4-emu/ps4_cheats). From illusionyy, the PS4 keeps the PS4 patches and the PS5 keeps the patches for both consoles; shadPS4 has PS4 patches only
+    - **Patch Source**: illusionyy ([PS-Game-Patch](https://github.com/illusionyy/PS-Game-Patch)), [shadPS4](https://github.com/shadps4-emu/ps4_cheats) or, on PS5, [NEO Enabler](https://github.com/gasb07/NeoEnabler). From illusionyy, the PS4 keeps the PS4 patches and the PS5 keeps the patches for both consoles; shadPS4 has PS4 patches only. NEO Enabler has patches that run PS4 games above 1080p: when one that needs PS4 Pro mode is on, the game starts in that mode, for up to 16 games at once. If a game did not start in that mode, those patches are left out and a notification says to start it again. Turn on only one resolution per game, and Extra Memory for PS4 Games too when the patch asks for 8 GiB. Its patches for Prey and Titanfall 2 are not supported
   - **Download Cheats**: shown while a game is running; the latest cheats for that game, saved in a folder for the Cheat Source, such as `/data/nexHEN/cheats/GoldHEN`. Cheats already in any other `cheats` folder, such as `/data/GoldHEN/cheats`, are read too
   - **Download All Cheats**: shown when no game is running; every cheat there is
   - While cheats, patches or an update download, their row shows a progress bar with how much has been downloaded, the speed and the percentage
@@ -98,16 +99,16 @@ A switch for each service in the [service list](features.md#services); each one 
 
 | Option | What it does |
 | --- | --- |
-| Fan Target | Temperature the fan works to hold, 45 to 95 °C on PS4 and 50 to 95 °C on PS5. A target another app sets is shown here and kept |
+| Fan Target | Temperature the fan works to hold, 45 to 95 °C on PS4 and 50 to 95 °C on PS5. A target another app sets is shown here and kept. If the console does not take a new target, a notification says why |
 | Reset Fan Target | Restores the stock temperature target |
 | Console Info Overlay | Console information on the home screen |
 | Mount USB and External Drives | Makes connected drives available to apps |
 | Show Title IDs on Home Screen | Title ID on each game tile |
-| Hide PSN Tiles on Home Screen | PS4 only: removes What's New, PlayStation Store and Live from PlayStation from the home row, Friends, Events, Messages and Party from the top bar, the "Sign in to PlayStation Network" message, Friends, Online Status, Broadcast, Party and Share Play from the quick menu, the account section and Purchased from the Library, and System Software Update, Notifications When Friends Go Online, Saved Data in Online Storage, Auto-Upload and Transfer Data from Another PS4 from Settings |
+| Hide PSN Tiles on Home Screen | PS5: removes PlayStation Plus, PlayStation Store, Welcome, Discover and Live TV on PS5 from the home screen. PS4: removes What's New, PlayStation Store and Live from PlayStation from the home row, Friends, Events, Messages and Party from the top bar, the "Sign in to PlayStation Network" message, Friends, Online Status, Broadcast, Party and Share Play from the quick menu, the account section and Purchased from the Library, and System Software Update, Notifications When Friends Go Online, Saved Data in Online Storage, Auto-Upload and Transfer Data from Another PS4 from Settings |
 | Close Disc Player on Load | Closes the disc player once nexHEN has loaded from it |
 | Eject Disc on Load | Ejects the disc nexHEN was loaded from |
-| 120Hz for PS4 Games | PS5 only: asks the display for 120Hz when a PS4 game starts. A notification says whether it worked |
-| Extra Memory for PS4 Games | PS5 only: when on, gives a PS4 game all the extra memory the kernel allows when it starts (about 5.7 GB on 4.03, 256 MB of it as flexible memory); off by default |
+| 120Hz for Games | PS5 only: asks the display for 120Hz when a PS4 or PS5 game starts, so turn it on before opening the game. A notification says when it is on, once if the display does not support it, and at every start of a game that cannot run at it |
+| Extra Memory for PS4 Games | PS5 only: when on, gives a PS4 game all the extra memory the kernel allows when it starts (about 5.2 GB on 4.03, 256 MB of it as flexible memory); off by default |
 | Turn Off Instead of Rest Mode | The console turns off whenever it would go into rest mode, from the power menu or the rest timer. Off by default |
 | Remote Play | Pair a phone, PC or handheld with the console |
 | Debug Menu | Off, Mini Menu or Full Menu of the console's own debug menu |

@@ -165,10 +165,10 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 | `disc.eject` | Eject Disc on Load | `false` |
 | `pkg.delete_after` | Not in the toolbox: delete packages after they install | `false` |
 | `cheats.source` | Cheat Source: `0` etaHEN, `1` GoldHEN, `2` OnionHEN, `3` shadPS4 | PS4 `1`, PS5 `0` |
-| `patches.source` | Patch Source: `0` illusionyy, `1` shadPS4 | `0` |
+| `patches.source` | Patch Source: `0` illusionyy, `1` shadPS4, `2` NEO Enabler (PS5 only) | `0` |
 | `datetime.source` | Update Source: `0` Google, `1` Fake Date, `2` NTP Pool, `3` Cloudflare, `4` Alibaba | `0` |
 | `datetime.auto` | Update at Startup: `0` Off, `1` On | `1` |
-| `video.120hz` | 120Hz for PS4 Games, PS5 only | `false` |
+| `video.120hz` | 120Hz for Games, PS5 only: covers PS4 and PS5 games | `false` |
 | `memory.ps4_games` | Extra Memory for PS4 Games, PS5 only: gives a PS4 game all the extra direct memory the kernel allows, and more flexible memory, when it starts | `false` |
 | `power.skip_rest` | Turn Off Instead of Rest Mode | `false` |
 
@@ -191,9 +191,9 @@ Whole numbers from 0 to 255; `background.a` is the background opacity from 0 to 
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `show_title_ids` | Show Title IDs on Home Screen | `false` |
-| `dev_panel` | Console Info Overlay | `false` |
-| `hide_psn_tiles` | PS4 only: Hide PSN Tiles on Home Screen | `false` |
+| `show_title_ids` | Show Title IDs on Home Screen | PS4 `false`, PS5 `false` |
+| `dev_panel` | Console Info Overlay | PS4 `false`, PS5 `false` |
+| `hide_psn_tiles` | Hide PSN Tiles on Home Screen | `false` |
 | `quick_menu_slot` | Not in the toolbox, PS5 only: slot of the toolbox entry in the quick menu | `0` |
 
 ### [general.shortcuts]
@@ -273,4 +273,4 @@ Game names set with **★ Rename** in a game's options menu, by title ID. Renami
 }
 ```
 
-A name can be up to 128 bytes. **PS5:** the new name shows everywhere the system shows the game's name. **PS4:** it shows in the toolbox; home screen tiles keep the original name.
+A name can be up to 128 bytes. **PS5:** the new name shows everywhere the system shows the game's name. **PS4:** it shows on the home screen, in the Library, on the game's Information page and in the toolbox.

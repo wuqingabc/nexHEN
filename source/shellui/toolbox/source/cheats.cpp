@@ -159,7 +159,7 @@ bool step_cheat_tab(int direction) {
 }
 
 std::string cheat_page_title() {
-  std::string tid = running_title_id();
+  std::string tid = patch_target();
 
   std::string title = std::string(NAME_SYM) + " " + tr("Game Tools");
   return tid.empty() ? title : title + " - " + tid;

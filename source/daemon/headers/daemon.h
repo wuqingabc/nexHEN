@@ -29,6 +29,7 @@ along with this program; see the file COPYING. If not, see
 
 #include <sys/elf64.h>
 
+#include "fps.h"
 #include "mounts.h"
 #include "nineS.hpp"
 #include "pkg.h"
@@ -49,7 +50,7 @@ bool ipc_listen(IpcListeners &listeners);
 void ipc_close(IpcListeners &listeners);
 void ipc_serve(const IpcListeners &listeners);
 
-bool spawn_thread(void *(*entry)(void *));
+bool spawn_thread(void *(*entry)(void *), void *argument = nullptr);
 bool daemon_should_stop();
 void daemon_idle();
 void start_zombie_reaper();
@@ -98,6 +99,7 @@ std::string list_payloads();
 bool set_payload_autoload(const std::string &name, bool enabled);
 bool set_payload_order(const std::string &names);
 void autoload_payloads();
+void *payload_watch_thread(void *);
 
 bool set_payload_running(const std::string &name, int wanted,
                          std::string &message);
@@ -105,6 +107,9 @@ bool launch_payload(const std::string &name, const std::string &path,
                     std::string &message);
 
 std::string read_package_sfo(const std::string &path);
+std::string read_package_version(const std::string &path);
+std::string read_package_content_id(const std::string &path);
+uint64_t read_package_size(const std::string &path);
 
 uint8_t *mc4_decrypt(const uint8_t *data, size_t size, size_t *out_size);
 void sha256_digest(const uint8_t *data, size_t size, uint8_t digest[32]);
@@ -145,7 +150,8 @@ struct abi_spoof {
   abi_spoof &operator=(const abi_spoof &) = delete;
   ~abi_spoof();
 
-  std::string path_for(const std::string &path, const std::string &tid);
+  std::string path_for(const std::string &path, const std::string &tid,
+                       pid_t pid);
 };
 struct process_info;
 bool plugin_visible(const process_info &game, const std::string &path);
@@ -153,10 +159,10 @@ void start_early_load_watch();
 pid_t held_game_pid();
 long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
                  const char *source);
+void start_module_service();
 
 #ifdef __ORBIS__
 void autoload_plugins();
-void start_module_service();
 #endif
 
 void update_fan_control();
@@ -169,6 +175,8 @@ std::string cheat_list_status();
 std::string title_versions();
 std::string installed_size(const std::string &tid);
 std::string installed_version(const std::string &tid, const char *base = "");
+bool installed_details(const std::string &tid, std::string &content,
+                       std::string &version);
 bool toggle_cheat(size_t index);
 bool download_cheats(int source, const std::string &title_id = "",
                      bool everything = false);
@@ -180,12 +188,16 @@ int each_zip_entry(
 bool set_patch(const std::string &request, bool enabled);
 bool download_patches(int source);
 bool patches_wanted(const std::string &tid);
+std::vector<std::string> pro_mode_titles();
 struct process_info;
 void apply_patches(const process_info &game);
 
 #ifdef __PROSPERO__
 bool wants_120hz(const std::string &tid);
-void enable_120hz(const process_info &game);
+constexpr size_t kHfrCodeRoom = 0x100;
+constexpr size_t kHfrDataRoom = 0x30;
+void enable_120hz(const process_info &game, uintptr_t code, uintptr_t address);
+void update_launch_flags();
 #endif
 
 enum patch_result { PATCH_DONE, PATCH_UNVERIFIED, PATCH_FAILED };
@@ -236,13 +248,8 @@ extern std::atomic_bool daemon_loader_reload;
 bool ensure_binldr();
 void run_pending_autoload();
 
-void update_fps(unsigned options);
-void stop_fps();
-
 #endif
 
-bool headset_loaded(pid_t pid);
-bool headset_open(pid_t pid);
 void *headset_thread(void *);
 #ifdef __PROSPERO__
 void *game_memory_thread(void *);

@@ -558,7 +558,7 @@ along with this program; see the file COPYING. If not, see
                 out[0][key].indexOf(":") > 0 && out[0][key].length < 200)
               uris.push(key + "=" + out[0][key]);
 
-          once("launch", "folder tiles open games directly; first row " +
+          once("launch", "folder tiles open apps directly; first row " +
                              uris.join(" | "));
         }
 
@@ -566,14 +566,14 @@ along with this program; see the file COPYING. If not, see
           if (typeof out[i].titleId === "string" &&
               TITLE_ID.test(out[i].titleId) &&
               !FOLDER_ID.test(out[i].titleId) &&
-              typeof out[i].deeplinkUri === "string" &&
-              (out[i].deeplinkUri.indexOf(STORE_HUB) === 0 ||
-               out[i].deeplinkUri === LAUNCH_URI + out[i].titleId)) {
+              typeof out[i].deeplinkUri === "string" && out[i].deeplinkUri) {
             out[i] = NX.copy(out[i]);
-            out[i].deeplinkUri = LAUNCH_URI + out[i].titleId;
+
+            if (out[i].deeplinkUri.indexOf(STORE_HUB) === 0)
+              out[i].deeplinkUri = LAUNCH_URI + out[i].titleId;
 
             if (typeof out[i].hubAppUri === "string")
-              out[i].hubAppUri = LAUNCH_URI + out[i].titleId;
+              out[i].hubAppUri = out[i].deeplinkUri;
           }
 
         return out;
@@ -1357,6 +1357,75 @@ along with this program; see the file COPYING. If not, see
     return next;
   }
 
+  function trackedMenu(props) {
+    if (props.testID !== "tile-options-menu" ||
+        typeof props.titleId !== "string")
+      return null;
+
+    var title = props.titleId.replace(/_[0-9]+$/, "");
+
+    if (!TITLE_ID.test(title))
+      return null;
+
+    selectedTitleId = title;
+    once("menu|" + title, "options menu element for " + title);
+
+    if (props.open) {
+      optionsOpenFor = title;
+      optionsClosedAt = 0;
+    } else if (optionsOpenFor === title && !optionsClosedAt) {
+      optionsClosedAt = Date.now();
+    }
+
+    var onClose = props.onClose;
+
+    if (!props.open || typeof onClose !== "function" || onClose.nexhen)
+      return null;
+
+    if (!onClose.nexhenClose) {
+      onClose.nexhenClose = function () {
+        if (optionsOpenFor && !optionsClosedAt)
+          optionsClosedAt = Date.now();
+
+        return onClose.apply(this, arguments);
+      };
+      onClose.nexhenClose.nexhen = true;
+    }
+
+    var out = NX.copy(props);
+
+    out.onClose = onClose.nexhenClose;
+
+    return out;
+  }
+
+  function runningButton(props) {
+    if ((props.testID !== "play-play-button" &&
+         props.id !== "play-play-button") ||
+        !props.actionData || !props.actionData.params ||
+        typeof props.actionData.params.url !== "string")
+      return null;
+
+    var title = props.actionData.params.url.replace(/^.*[?&]id=/, "")
+                    .replace(/&.*$/, "");
+
+    if (!TITLE_ID.test(title))
+      return null;
+
+    selectedTitleId = title;
+    once("play|" + title, "play button for " + title);
+
+    if (title !== g.__nexhenRunningTitle)
+      return null;
+
+    var label = g.__nexhenRunningMedia ? "Close Media" : "Close Game";
+
+    once("relabel|" + title,
+         "play button for " + title + " now reads " + label);
+
+    return relabeled(props, label);
+  }
+
   function hideTabs(React) {
     var create = React && React.createElement;
 
@@ -1366,78 +1435,17 @@ along with this program; see the file COPYING. If not, see
     var wrapped = function (type, props) {
       noteText(type);
 
-      if (props && props.testID === "tile-options-menu" &&
-          typeof props.titleId === "string") {
-        var menuTitle = props.titleId.replace(/_[0-9]+$/, "");
+      var button = props && folderButton(props);
 
-        if (TITLE_ID.test(menuTitle)) {
-          selectedTitleId = menuTitle;
-          once("menu|" + menuTitle, "options menu element for " + menuTitle);
+      if (!button && props)
+        button = trackedMenu(props) || runningButton(props);
 
-          if (props.open) {
-            optionsOpenFor = menuTitle;
-            optionsClosedAt = 0;
-          } else if (optionsOpenFor === menuTitle && !optionsClosedAt) {
-            optionsClosedAt = Date.now();
-          }
+      if (button) {
+        var buttonArgs = Array.prototype.slice.call(arguments);
 
-          if (props.open && typeof props.onClose === "function" &&
-              !props.onClose.nexhen) {
-            var onClose = props.onClose;
-            var tracked = NX.copy(props);
-            var menuCloseArgs = Array.prototype.slice.call(arguments);
+        buttonArgs[1] = button;
 
-            if (!onClose.nexhenClose) {
-              onClose.nexhenClose = function () {
-                if (optionsOpenFor && !optionsClosedAt)
-                  optionsClosedAt = Date.now();
-
-                return onClose.apply(this, arguments);
-              };
-              onClose.nexhenClose.nexhen = true;
-            }
-
-            tracked.onClose = onClose.nexhenClose;
-            menuCloseArgs[1] = tracked;
-
-            return create.apply(this, menuCloseArgs);
-          }
-        }
-      }
-
-      if (props && (props.testID === "play-play-button" ||
-                    props.id === "play-play-button") &&
-          props.actionData && props.actionData.params &&
-          typeof props.actionData.params.url === "string") {
-        var playTitle = props.actionData.params.url.replace(/^.*[?&]id=/, "")
-                            .replace(/&.*$/, "");
-
-        var opener = folderButton(props);
-
-        if (opener) {
-          var openArgs = Array.prototype.slice.call(arguments);
-
-          openArgs[1] = opener;
-
-          return create.apply(this, openArgs);
-        }
-
-        if (TITLE_ID.test(playTitle)) {
-          selectedTitleId = playTitle;
-          once("play|" + playTitle, "play button for " + playTitle);
-
-          if (playTitle === g.__nexhenRunningTitle) {
-            var label =
-                tr(g.__nexhenRunningMedia ? "Close Media" : "Close Game");
-            var relabeledArgs = Array.prototype.slice.call(arguments);
-
-            relabeledArgs[1] = relabeled(props, label);
-            once("relabel|" + playTitle, "play button for " + playTitle +
-                                             " now reads " + label);
-
-            return create.apply(this, relabeledArgs);
-          }
-        }
+        return create.apply(this, buttonArgs);
       }
 
       if (props && typeof props.onSortChange === "function" &&
@@ -2080,7 +2088,10 @@ along with this program; see the file COPYING. If not, see
 
     next = untaggedHeader(next || props) || next;
     next = withoutGameLists(next || props) || next;
-    next = folderButton(next || props) || next;
+    var button = folderButton(next || props) || trackedMenu(next || props) ||
+                 runningButton(next || props);
+
+    next = button || next;
 
     if (typeof props.onSortChange === "function" && props.sortOptions &&
         typeof props.sortOptions.length === "number") {
