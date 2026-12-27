@@ -48,7 +48,6 @@ along with this program; see the file COPYING. If not, see
 
 namespace {
 
-#ifdef __ORBIS__
 struct title_name_cache {
   std::mutex lock;
   bool loaded = false;
@@ -67,7 +66,21 @@ void forget_title_names() {
 
   cache.loaded = false;
 }
-#endif
+
+std::string custom_title_name(const std::string &id) {
+  title_name_cache &cache = cached_title_names();
+  std::lock_guard<std::mutex> guard(cache.lock);
+
+  if (!cache.loaded) {
+    cache.names = load_title_names();
+    cache.loaded = true;
+  }
+
+  auto found = cache.names.find(id);
+
+  return found == cache.names.end() ? std::string() : found->second;
+}
+
 constexpr size_t kTitleNameBytes = 128;
 constexpr char kRenameUri[] = NAME "?Rename";
 
@@ -156,8 +169,9 @@ void set_title_name(const std::string &id, const std::string &text) {
   if (!save_title_names(names))
     return;
 
-#ifdef __ORBIS__
   forget_title_names();
+
+#ifdef __ORBIS__
   refresh_home_titles();
 #endif
 #ifdef __PROSPERO__
@@ -541,20 +555,9 @@ MonoString *title_name_detour(MonoObject *item) {
   if (!id)
     return name;
 
-  const std::string key = Mono_to_String((MonoString *)id);
-  title_name_cache &cache = cached_title_names();
-  std::lock_guard<std::mutex> guard(cache.lock);
+  const std::string custom = custom_title_name(Mono_to_String((MonoString *)id));
 
-  if (!cache.loaded) {
-    cache.names = load_title_names();
-    cache.loaded = true;
-  }
-
-  auto found = cache.names.find(key);
-
-  return found == cache.names.end()
-             ? name
-             : mono_string_new(Root_Domain, found->second.c_str());
+  return custom.empty() ? name : mono_string_new(Root_Domain, custom.c_str());
 }
 
 uint64_t option_build_detour(MonoObject *factory) {
@@ -698,6 +701,39 @@ static void add_option_entry(MonoObject *inst, MonoObject *array,
                   reinterpret_cast<MonoString *>(label_root.get()),
                   reinterpret_cast<MonoString *>(url_root.get()), actionId,
                   nullptr, subMenu, enable);
+}
+
+static void rename_crashed_title(MonoObject *status) {
+  MonoString *id = (MonoString *)get_field_value(status, "titleId");
+  std::string name = id ? custom_title_name(Mono_to_String(id)) : std::string();
+
+  if (name.empty())
+    return;
+
+  MonoClass *klass = mono_object_get_class(status);
+  MonoClassField *field = mono_class_get_field_from_name(klass, "appName");
+
+  if (find_method(klass, "EncodeString", 0)) {
+    std::string wide;
+
+    for (char letter : name)
+      wide += letter == '&'   ? "＆"
+              : letter == '=' ? "＝"
+                              : std::string(1, letter);
+
+    name = wide;
+  }
+
+  MonoRoot text((MonoObject *)mono_string_new(Root_Domain, name.c_str()));
+
+  if (field && text.get())
+    mono_field_set_value(status, field, text.get());
+}
+
+MonoObject *crash_status_detour(MonoObject *status) {
+  rename_crashed_title(status);
+
+  return CrashStatus_orig(status);
 }
 
 void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,

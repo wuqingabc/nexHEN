@@ -89,7 +89,7 @@ static const struct {
     {"etaHEN", "etaHEN/PS5_Cheats", "", hen_indexes, std::size(hen_indexes)},
     {"GoldHEN", "GoldHEN/GoldHEN_Cheat_Repository", "", hen_indexes,
      std::size(hen_indexes)},
-    {"OnionHEN", "TeeKay87/HEN-Cheats-Collection", "cheats/", hen_indexes,
+    {"TeeKay87", "TeeKay87/HEN-Cheats-Collection", "cheats/", hen_indexes,
      std::size(hen_indexes)},
     {"shadPS4", "shadps4-emu/ps4_cheats", "", shadps4_indexes,
      std::size(shadps4_indexes)},
@@ -128,7 +128,7 @@ static void make_executable(pid_t pid, uintptr_t addr, size_t size) {
     kernel_mprotect(pid, addr, size, PROT_READ | PROT_EXEC);
 }
 
-static bool read_game(pid_t pid, uintptr_t addr, std::vector<uint8_t> &bytes) {
+bool read_game(pid_t pid, uintptr_t addr, std::vector<uint8_t> &bytes) {
   return !kernel_proc_copyout(pid, addr, bytes.data(), bytes.size());
 }
 
@@ -153,7 +153,7 @@ static void make_executable(pid_t pid, uintptr_t addr, size_t size) {
   pt_mprotect(pid, addr, size, PROT_READ | PROT_WRITE | PROT_EXEC);
 }
 
-static bool read_game(pid_t pid, uintptr_t addr, std::vector<uint8_t> &bytes) {
+bool read_game(pid_t pid, uintptr_t addr, std::vector<uint8_t> &bytes) {
   return !pt_copyout(pid, addr, bytes.data(), bytes.size());
 }
 
@@ -1154,19 +1154,12 @@ patch_result write_patch(pid_t pid, uintptr_t addr,
   return PATCH_DONE;
 }
 
-struct game_hold {
-  pid_t pid;
-  bool held;
-
-  explicit game_hold(pid_t game) : pid(game), held(pt_attach(game) >= 0) {
+struct game_hold : Attachment {
+  explicit game_hold(pid_t game)
+      : Attachment(game, game_room(get_process(game))) {
     if (!held)
       hen_log(ERROR, "[Cheats] Could not attach to %d: %s", pid,
               sce_error(errno).c_str());
-  }
-
-  ~game_hold() {
-    if (held)
-      pt_detach(pid, 0);
   }
 };
 
@@ -1623,7 +1616,7 @@ static void *cheat_download_thread(void *) {
 
   if (everything) {
     tid = "every title";
-    notify("Is downloading every %s cheat", name);
+    notify("Is downloading every cheat from %s", name);
   } else if (no_game(tid)) {
     hen_log(WARN, "[Cheats] Download from %s needs a running game", name);
     notify("Needs a game running to find its cheats");
@@ -1664,7 +1657,7 @@ static void *cheat_download_thread(void *) {
            "network",
            name);
   } else {
-    notify("Found no %s cheats for %s", name, tid.c_str());
+    notify("Found no cheats for %s in %s", tid.c_str(), name);
   }
 
   hen_log(INFO, "[Cheats] Fetched %d file(s) for %s from %s", taken,

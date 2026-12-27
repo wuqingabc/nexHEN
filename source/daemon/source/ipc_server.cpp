@@ -859,7 +859,12 @@ void serve_client(int client, bool network) {
     if (line.size() > 160)
       line.resize(160);
 
-    hen_log(INFO, "[IPC] %s -> %u %s", command->name, reply.status,
+    std::string name = command->name;
+
+    if (request.command == SET_SETTING && request.has(0))
+      name += " " + request.text(0);
+
+    hen_log(INFO, "[IPC] %s -> %u %s", name.c_str(), reply.status,
             line.c_str());
   }
 

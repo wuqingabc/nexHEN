@@ -24,11 +24,14 @@ along with this program; see the file COPYING. If not, see
 
 static constexpr uint16_t kSceDynamic = 0xFE18;
 
+static constexpr uint64_t kPropEncrypted = 1ull << 1;
 static constexpr uint64_t kPropSigned = 1ull << 2;
+static constexpr uint64_t kPropCompressed = 1ull << 3;
 static constexpr uint64_t kPropBlocks = 1ull << 11;
 static constexpr unsigned kPropBlockShift = 12;
 static constexpr uint64_t kPropDigests = 1ull << 16;
 static constexpr unsigned kPropIndexShift = 20;
+static constexpr uint64_t kPropIndexMask = 0xfff;
 
 static constexpr uint64_t kBlockBits = 2;
 static constexpr size_t kBlockSize = 0x4000;
@@ -233,6 +236,169 @@ bool elf_to_fself(const uint8_t *data, size_t size,
 
   if (version)
     memcpy(out + file_size, data + version->p_offset, version->p_filesz);
+
+  return true;
+}
+
+static bool read_self(const uint8_t *data, size_t size,
+                      std::vector<SelfSegment> &segments, Elf64_Ehdr &ehdr,
+                      std::vector<Elf64_Phdr> &phdrs) {
+  SelfHeader head;
+
+  if (!data || !in_range(0, sizeof(head), size))
+    return false;
+
+  memcpy(&head, data, sizeof(head));
+
+  const size_t elf_at =
+      sizeof(head) + head.segment_count * sizeof(SelfSegment);
+
+  if ((head.magic != kOrbisMagic && head.magic != kProsperoMagic) ||
+      !in_range(0, elf_at, size) ||
+      !read_elf(data + elf_at, size - elf_at, ehdr, phdrs))
+    return false;
+
+  segments.resize(head.segment_count);
+
+  if (!segments.empty())
+    memcpy(segments.data(), data + sizeof(head),
+           segments.size() * sizeof(SelfSegment));
+
+  return true;
+}
+
+bool self_is_program(const uint8_t *data, size_t size) {
+  std::vector<SelfSegment> segments;
+  std::vector<Elf64_Phdr> phdrs;
+  Elf64_Ehdr ehdr;
+
+  if (!read_self(data, size, segments, ehdr, phdrs) ||
+      (ehdr.e_type != ET_DYN && ehdr.e_type != ET_EXEC))
+    return false;
+
+  for (const Elf64_Phdr &phdr : phdrs)
+    if (phdr.p_type == kSceDynlibData)
+      return false;
+
+  return true;
+}
+
+static uint64_t file_offset(const std::vector<Elf64_Phdr> &phdrs,
+                            uint64_t address, uint64_t length) {
+  for (const Elf64_Phdr &phdr : phdrs)
+    if (phdr.p_type == PT_LOAD && address >= phdr.p_vaddr &&
+        in_range(address - phdr.p_vaddr, length, phdr.p_filesz))
+      return phdr.p_offset + address - phdr.p_vaddr;
+
+  return 0;
+}
+
+bool self_to_elf(const uint8_t *data, size_t size, std::vector<uint8_t> &elf) {
+  std::vector<SelfSegment> segments;
+  std::vector<Elf64_Phdr> phdrs;
+  Elf64_Ehdr ehdr;
+
+  elf.clear();
+
+  if (size > kMaxImage || !read_self(data, size, segments, ehdr, phdrs))
+    return false;
+
+  size_t end = ehdr.e_phoff + phdrs.size() * sizeof(Elf64_Phdr);
+
+  for (const Elf64_Phdr &phdr : phdrs)
+    if (phdr.p_type == PT_LOAD) {
+      if (!in_range(phdr.p_offset, phdr.p_filesz, kMaxImage))
+        return false;
+
+      end = std::max<size_t>(end, phdr.p_offset + phdr.p_filesz);
+    }
+
+  elf.assign(align16(end), 0);
+
+  for (size_t i = 0; i < phdrs.size(); ++i) {
+    const Elf64_Phdr &phdr = phdrs[i];
+
+    if (phdr.p_type != PT_LOAD || !phdr.p_filesz)
+      continue;
+
+    const auto body = std::find_if(
+        segments.begin(), segments.end(), [&](const SelfSegment &segment) {
+          return segment.flags & kPropBlocks &&
+                 (segment.flags >> kPropIndexShift & kPropIndexMask) == i;
+        });
+
+    if (body == segments.end() ||
+        body->flags & (kPropEncrypted | kPropCompressed) ||
+        body->uncompressed_size < phdr.p_filesz ||
+        !in_range(body->offset, phdr.p_filesz, size)) {
+      elf.clear();
+      return false;
+    }
+
+    memcpy(elf.data() + phdr.p_offset, data + body->offset, phdr.p_filesz);
+  }
+
+  uint64_t tables[2][2] = {};
+
+  for (const Elf64_Phdr &phdr : phdrs) {
+    if (phdr.p_type != PT_DYNAMIC ||
+        !in_range(phdr.p_offset, phdr.p_filesz, elf.size()))
+      continue;
+
+    for (size_t at = 0; at + sizeof(Elf64_Dyn) <= phdr.p_filesz;
+         at += sizeof(Elf64_Dyn)) {
+      Elf64_Dyn entry;
+
+      memcpy(&entry, elf.data() + phdr.p_offset + at, sizeof(entry));
+
+      if (entry.d_tag == DT_NULL)
+        break;
+
+      if (entry.d_tag == DT_RELA)
+        tables[0][0] = entry.d_un.d_ptr;
+      else if (entry.d_tag == DT_RELASZ)
+        tables[0][1] = entry.d_un.d_val;
+      else if (entry.d_tag == DT_JMPREL)
+        tables[1][0] = entry.d_un.d_ptr;
+      else if (entry.d_tag == DT_PLTRELSZ)
+        tables[1][1] = entry.d_un.d_val;
+    }
+  }
+
+  std::vector<Elf64_Shdr> sections(1);
+
+  for (const auto &[address, length] : tables) {
+    const uint64_t offset = length ? file_offset(phdrs, address, length) : 0;
+
+    if (!offset)
+      continue;
+
+    Elf64_Shdr section{};
+
+    section.sh_type = SHT_RELA;
+    section.sh_flags = SHF_ALLOC;
+    section.sh_addr = address;
+    section.sh_offset = offset;
+    section.sh_size = length;
+    section.sh_addralign = sizeof(uint64_t);
+    section.sh_entsize = sizeof(Elf64_Rela);
+    sections.push_back(section);
+  }
+
+  ehdr.e_shoff = elf.size();
+  ehdr.e_shnum = static_cast<uint16_t>(sections.size());
+  ehdr.e_shentsize = sizeof(Elf64_Shdr);
+  ehdr.e_shstrndx = 0;
+
+  elf.resize(elf.size() + sections.size() * sizeof(Elf64_Shdr));
+  memcpy(elf.data(), &ehdr, sizeof(ehdr));
+
+  if (!phdrs.empty())
+    memcpy(elf.data() + ehdr.e_phoff, phdrs.data(),
+           phdrs.size() * sizeof(Elf64_Phdr));
+
+  memcpy(elf.data() + ehdr.e_shoff, sections.data(),
+         sections.size() * sizeof(Elf64_Shdr));
 
   return true;
 }

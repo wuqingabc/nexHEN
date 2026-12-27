@@ -211,6 +211,11 @@ bool detour_mono_methods() {
                           (void *)&create_json_detour))
     return false;
 
+  if (!detour_mono_method(leg_img, "Sce.Vsh.ShellUI.CrashReport",
+                          "CrashReportStatus", "getStatus", 0, CrashStatus_orig,
+                          (void *)&crash_status_detour))
+    hen_log(WARN, "[Rename] The crash screen keeps the game's own name");
+
   if (number_setting(SHELLUI_NUMBER_SHORTCUT_TOOLBOX) ||
       number_setting(SHELLUI_NUMBER_SHORTCUT_CHEATS))
     install_share_hooks();

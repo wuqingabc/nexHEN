@@ -332,10 +332,6 @@ static long start_loader(void) {
   return fd;
 }
 
-extern const unsigned char __bin_end[];
-
-int _start(void);
-
 static long elfx_write_file(const char *path, const unsigned char *data,
                             unsigned long size, unsigned char *buffer) {
   unsigned long written = 0;
@@ -377,11 +373,16 @@ static long elfx_write_file(const char *path, const unsigned char *data,
 }
 
 static void elfx_save_image(void) {
-  const unsigned char *image = (const unsigned char *)_start;
-  unsigned long size = (unsigned long)(__bin_end - image);
+  const unsigned char *image;
+  const unsigned char *end;
+  unsigned long size;
   unsigned char *buffer =
       elfx_map(ELFX_SAVE_CHUNK, ELFX_PROT_READ | ELFX_PROT_WRITE);
   long result;
+
+  __asm__("leaq _start(%%rip), %0" : "=r"(image));
+  __asm__("leaq __bin_end(%%rip), %0" : "=r"(end));
+  size = (unsigned long)(end - image);
 
   if (!buffer) {
     elfx_klog(STUB_TAG "cannot map a buffer to save the image\n");

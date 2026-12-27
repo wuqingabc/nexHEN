@@ -133,6 +133,7 @@ std::string describe_packages(const std::string &list);
 std::string list_plugins();
 std::string list_processes();
 void *process_autoload_thread(void *);
+bool elf_plugin(const std::string &path);
 bool set_plugin(pid_t pid, const std::string &path, bool enabled,
                 std::string &message);
 bool set_plugin_rule(const std::string &name, const std::string &title,
@@ -155,6 +156,7 @@ struct abi_spoof {
 };
 struct process_info;
 bool plugin_visible(const process_info &game, const std::string &path);
+GameRoom game_room(const process_info &game);
 void start_early_load_watch();
 pid_t held_game_pid();
 long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
@@ -190,18 +192,23 @@ bool download_patches(int source);
 bool patches_wanted(const std::string &tid);
 std::vector<std::string> pro_mode_titles();
 struct process_info;
-void apply_patches(const process_info &game);
+void apply_patches(const process_info &game, uintptr_t busy = 0,
+                   uintptr_t busy_end = 0, bool locked = false);
 
 #ifdef __PROSPERO__
 bool wants_120hz(const std::string &tid);
 constexpr size_t kHfrCodeRoom = 0x100;
 constexpr size_t kHfrDataRoom = 0x30;
+void allow_4k_output(const process_info &game);
 void enable_120hz(const process_info &game, uintptr_t code, uintptr_t address);
+void import_slots(pid_t pid, uint32_t skip, const char *const (&names)[2],
+                  std::vector<uintptr_t> (&slots)[2], const char *folder = "");
 void update_launch_flags();
 #endif
 
 enum patch_result { PATCH_DONE, PATCH_UNVERIFIED, PATCH_FAILED };
 
+bool read_game(pid_t pid, uintptr_t addr, std::vector<uint8_t> &bytes);
 patch_result write_patch(pid_t pid, uintptr_t addr,
                          const std::vector<uint8_t> &bytes, bool verify);
 

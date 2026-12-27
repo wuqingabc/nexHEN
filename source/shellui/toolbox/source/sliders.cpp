@@ -237,7 +237,6 @@ void sync_slider_rows() {
 
 static std::vector<uint32_t> slider_handles;
 static std::vector<uint32_t> slider_elements;
-static std::vector<int> slider_seen;
 static std::vector<int> slider_live;
 static std::vector<float> slider_center;
 static std::vector<int> slider_written;
@@ -379,13 +378,11 @@ static void refresh_slider_row(size_t index, int value) {
 }
 
 static void track_slider(size_t index, int value) {
-  slider_seen.resize(slider_item_count, -1);
   slider_written.resize(slider_item_count, -1);
   slider_settle.resize(slider_item_count, 0);
 
   slider_live.resize(slider_item_count, -1);
 
-  slider_seen[index] = value;
   slider_live[index] = value;
   slider_written[index] = value;
   slider_settle[index] = 0;
@@ -397,14 +394,18 @@ static void save_slider(size_t index) {
   if (!widget)
     return;
 
-  int value = (int)get_slider_value(widget);
+  int value = (int)get_slider_live_value(widget);
 
   slider_written.resize(slider_item_count, -1);
 
   if (slider_written[index] == value)
     return;
 
-  ipc_send(SET_SETTING, {slider_items()[index].config, (int32_t)value});
+  if (!ipc_send(SET_SETTING, {slider_items()[index].config, (int32_t)value})) {
+    hen_log(WARN, "[Slider] %s: failed to save %s=%d",
+            slider_items()[index].id, slider_items()[index].config, value);
+    return;
+  }
 
   slider_written[index] = value;
 }
@@ -413,7 +414,6 @@ void flush_sliders() {
   if (slider_handles.empty())
     return;
 
-  slider_seen.resize(slider_item_count, -1);
   slider_live.resize(slider_item_count, -1);
   slider_center.resize(slider_item_count, 0.0f);
   slider_settle.resize(slider_item_count, 0);
@@ -432,23 +432,18 @@ void flush_sliders() {
     live_sliders = true;
 
     int live = (int)get_slider_live_value(widget);
-    int value = (int)get_slider_value(widget);
 
     if (live != slider_live[i]) {
       slider_live[i] = live;
-      set_slider_label(i, live);
-    }
-
-    if (value != slider_seen[i]) {
-      slider_seen[i] = value;
       slider_settle[i] = kSliderSettleFrames;
+      set_slider_label(i, live);
 
       continue;
     }
 
     if (slider_settle[i] > 0 && --slider_settle[i] == 0) {
       save_slider(i);
-      refresh_slider_row(i, value);
+      refresh_slider_row(i, live);
     }
   }
 

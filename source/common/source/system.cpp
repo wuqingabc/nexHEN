@@ -69,7 +69,11 @@ bool write_asset(const char *path, const uint8_t *data, size_t size,
 }
 
 static bool kernel_heap_pointer(unsigned long value, unsigned long anchor) {
-  return value >> 48 == 0xffff && !(value & 7) && value >> 36 == anchor >> 36;
+  static constexpr unsigned long direct_map_span = 32ul << 30;
+  const unsigned long distance =
+      value > anchor ? value - anchor : anchor - value;
+
+  return value >> 48 == 0xffff && !(value & 7) && distance < direct_map_span;
 }
 
 static size_t kernel_page_read(unsigned long address, void *buffer,

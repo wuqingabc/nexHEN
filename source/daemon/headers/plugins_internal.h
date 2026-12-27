@@ -34,6 +34,9 @@ along with this program; see the file COPYING. If not, see
 namespace plugin_detail {
 
 bool settle_game(const process_info &game);
+std::string ready_plugin(const std::string &path);
+bool start_elf_plugin(const process_info &game, const std::string &input,
+                      const GameRoom &room);
 
 inline process_info refreshed(const process_info &game) {
   process_info process = get_process(game.process_id);

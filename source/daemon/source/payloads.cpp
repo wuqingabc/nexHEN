@@ -496,7 +496,7 @@ static void forget_stuck_payload(const std::string &name) {
   remove(pid_path(name).c_str());
 }
 
-static bool record_payload(const std::string &name, pid_t pid) {
+static void record_payload(const std::string &name, pid_t pid) {
   std::lock_guard<std::mutex> lock(tracked_mutex);
 
   tracked_payload &payload = tracked_entry(name);
@@ -505,11 +505,12 @@ static bool record_payload(const std::string &name, pid_t pid) {
   payload.process.process_id = pid;
 
   if (!save_process(name, payload.process))
-    return false;
+    hen_log(WARN,
+            "[Payload] Could not save PID %d for %s; it keeps running, but the "
+            "toolbox may show it as off",
+            (int)pid, name.c_str());
 
   note_process_name(name, payload, payload.process.name);
-
-  return true;
 }
 
 static void resume_tracking() {
@@ -748,15 +749,7 @@ static bool switch_payload(const std::string &name, int wanted,
   if (pid <= 0)
     return false;
 
-  if (!record_payload(name, pid)) {
-    hen_log(ERROR,
-            "[Payload] Could not record PID %d for %s; stopping it again",
-            (int)pid, name.c_str());
-    kill(pid, SIGKILL);
-    message = "Cannot save payload process identity";
-    return false;
-  }
-
+  record_payload(name, pid);
   hen_log(PASS, "[Payload] Started %s pid=%d", name.c_str(), pid);
   message = "1";
 

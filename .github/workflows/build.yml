@@ -159,6 +159,7 @@ jobs:
         run: |
           mkdir -p assets/PS5
           gh release download -R EchoStretch/kstuff-ng -p kstuff.elf -O assets/PS5/kstuff-ng.elf --clobber
+          gh release download -R EchoStretch/kstuff-ng -p kstuff-14xx.elf -O assets/PS5/kstuff-ng-14xx.elf --clobber
 
       - name: Build
         run: ./source/build_project.sh ${{ matrix.console }} --no-color < /dev/null

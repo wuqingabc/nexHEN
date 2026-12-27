@@ -614,6 +614,7 @@ DECLARE_ASSET(gdbsrv_elf)
 DECLARE_ASSET(rnps_dumper_elf)
 
 DECLARE_ASSET(kstuff_ng_elf)
+DECLARE_ASSET(kstuff_ng_14xx_elf)
 
 DECLARE_ASSET(icons_pack)
 
@@ -791,6 +792,7 @@ static const uint16_t kKstuffNg[] = {
     0x0840, 0x0860, 0x0900, 0x0905, 0x0920, 0x0940, 0x0960, 0x1000, 0x1001,
     0x1020, 0x1040, 0x1060, 0x1100, 0x1120, 0x1140, 0x1160, 0x1200, 0x1202,
     0x1220, 0x1240, 0x1260, 0x1270, 0x1300, 0x1320, 0x1340, 0x1342, 0x1360,
+    0x1400, 0x1410, 0x1420, 0x1422, 0x1423, 0x1440, 0x1442,
 };
 
 static bool kstuff_supports(uint32_t fw) {
@@ -799,6 +801,20 @@ static bool kstuff_supports(uint32_t fw) {
       return true;
 
   return false;
+}
+
+struct kstuff_build {
+  const char *file;
+  uint8_t *start;
+  size_t size;
+};
+
+static kstuff_build kstuff_for(uint32_t fw) {
+  if (fw >= 0x1400)
+    return {"kstuff-ng-14xx.elf", kstuff_ng_14xx_elf_start,
+            kstuff_ng_14xx_elf_size};
+
+  return {"kstuff-ng.elf", kstuff_ng_elf_start, kstuff_ng_elf_size};
 }
 
 static void load_kstuff() {
@@ -817,12 +833,14 @@ static void load_kstuff() {
             firmware >> 8, firmware & 0xff);
     return;
   } else {
-    hen_log(INFO, "[Boot] Firmware %x.%02x, using kstuff-ng", firmware >> 8,
-            firmware & 0xff);
+    const kstuff_build kstuff = kstuff_for(firmware);
+    const std::string path = std::string(ASSETS_DIR) + kstuff.file;
 
-    if (!run_payload("kstuff-ng.elf", 0, ASSETS_DIR "kstuff-ng.elf",
-                     kstuff_ng_elf_start, kstuff_ng_elf_size))
-      hen_log(ERROR, "[Kstuff] kstuff-ng.elf could not be started");
+    hen_log(INFO, "[Boot] Firmware %x.%02x, using %s", firmware >> 8,
+            firmware & 0xff, kstuff.file);
+
+    if (!run_payload(kstuff.file, 0, path.c_str(), kstuff.start, kstuff.size))
+      hen_log(ERROR, "[Kstuff] %s could not be started", kstuff.file);
   }
 
   for (int i = 1; i <= 10; ++i) {
@@ -884,7 +902,9 @@ static void extract_assets() {
   EXTRACT_ASSET(ASSETS_DIR, ERROR_TABLE_FILE, errors_table, true);
   EXTRACT_ASSET(ASSETS_DIR, RNPS_DUMPER_FILE, rnps_dumper_elf, true);
 
-  EXTRACT_ASSET(ASSETS_DIR, "kstuff-ng.elf", kstuff_ng_elf, true);
+  const kstuff_build kstuff = kstuff_for(kernel_get_fw_version() >> 16);
+
+  extract_asset(ASSETS_DIR, kstuff.file, kstuff.start, kstuff.size, true);
 
   extract_icon_pack(icons_pack_start, icons_pack_size, install_nav_icon);
 }

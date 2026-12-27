@@ -53,6 +53,8 @@ const struct {
 static_assert(std::size(patch_sources) == SHELLUI_PATCH_SOURCES,
               "Patch sources must match the toolbox list");
 
+constexpr int kNeoEnablerSource = 2;
+
 constexpr uint32_t kProModeAttribute = 0x800000;
 
 int download_source = 0;
@@ -74,6 +76,8 @@ struct patch_target {
   pid_t pid;
   uintptr_t base;
   size_t size;
+  uintptr_t busy;
+  uintptr_t busy_end;
 };
 
 std::mutex patch_lock;
@@ -435,6 +439,23 @@ void read_patch_file(const std::string &path, const std::string &ext,
     read_xml_patches(path, text, tid, named, out);
 }
 
+int patch_source(const std::string &path) {
+  for (int s = 0; s < (int)std::size(patch_sources); ++s)
+    if (path.starts_with(std::string(PATCHES_DIRECTORY) +
+                         patch_sources[s].folder))
+      return s;
+
+  return -1;
+}
+
+bool neo_enabler_file(int from, const std::string &stem) {
+  if (from >= 0)
+    return from == kNeoEnablerSource;
+
+  return stem.size() > 10 && stem[stem.size() - 10] == '_' &&
+         valid_title_id(stem.substr(stem.size() - 9));
+}
+
 std::vector<game_patch> game_patches(const std::string &tid) {
   std::vector<game_patch> patches;
 
@@ -444,15 +465,9 @@ std::vector<game_patch> game_patches(const std::string &tid) {
   const int source = config_integer("patches.source");
 
   for (const std::string &path : storage_files("patches", 1)) {
-    bool other_source = false;
+    const int from = patch_source(path);
 
-    for (int s = 0; s < (int)std::size(patch_sources); ++s)
-      if (s != source &&
-          path.rfind(std::string(PATCHES_DIRECTORY) + patch_sources[s].folder,
-                     0) == 0)
-        other_source = true;
-
-    if (other_source)
+    if (from >= 0 && from != source)
       continue;
 
     const std::string name = path.substr(path.rfind('/') + 1);
@@ -469,7 +484,13 @@ std::vector<game_patch> game_patches(const std::string &tid) {
     if (!named && valid_title_id(stem))
       continue;
 
+    const size_t known = patches.size();
+
     read_patch_file(path, ext, tid, named, patches);
+
+    if (!neo_enabler_file(from, stem))
+      for (size_t i = known; i < patches.size(); ++i)
+        patches[i].needs.clear();
   }
 
   return patches;
@@ -705,14 +726,18 @@ bool write_process(pid_t pid, uintptr_t address,
 uintptr_t find_in_module(const patch_target &target,
                          const std::vector<int> &pattern) {
   constexpr size_t chunk = 0x10000;
-  std::vector<uint8_t> buffer(chunk + pattern.size());
+  std::vector<uint8_t> buffer;
 
   for (size_t offset = 0; offset < target.size; offset += chunk) {
     const size_t wanted =
         std::min(chunk + pattern.size() - 1, target.size - offset);
 
-    if (wanted < pattern.size() ||
-        pt_copyout(target.pid, target.base + offset, buffer.data(), wanted))
+    if (wanted < pattern.size())
+      continue;
+
+    buffer.resize(wanted);
+
+    if (!read_game(target.pid, target.base + offset, buffer))
       continue;
 
     for (size_t at = 0; at + pattern.size() <= wanted; ++at) {
@@ -723,8 +748,11 @@ uintptr_t find_in_module(const patch_target &target,
               buffer[at + matched] == (uint8_t)pattern[matched]))
         ++matched;
 
-      if (matched == pattern.size())
-        return target.base + offset + at;
+      const uintptr_t found = target.base + offset + at;
+
+      if (matched == pattern.size() &&
+          (found >= target.busy_end || found + matched <= target.busy))
+        return found;
     }
   }
 
@@ -836,6 +864,11 @@ const char *apply_line(const patch_target &target, const game_patch &patch,
 
   if (bytes.empty())
     return "its value is empty";
+
+  std::vector<uint8_t> seen(bytes.size(), 0);
+
+  if (!read_game(target.pid, address, seen))
+    return "the game's memory could not be read there";
 
   return write_process(target.pid, address, bytes)
              ? nullptr
@@ -1201,7 +1234,8 @@ std::vector<std::string> pro_mode_titles() {
   return titles;
 }
 
-void apply_patches(const process_info &game) {
+void apply_patches(const process_info &game, uintptr_t busy,
+                   uintptr_t busy_end, bool locked) {
   const pid_t pid = game.process_id;
   const std::string process = proc_name(pid);
   const std::string version = title_version(game.tid);
@@ -1254,7 +1288,7 @@ void apply_patches(const process_info &game) {
   }
 
   const patch_target target{pid, (uintptr_t)module.mapbase,
-                            (size_t)module.mapsize};
+                            (size_t)module.mapsize, busy, busy_end};
   int applied = 0, failed = 0;
 
   for (const game_patch &patch : wanted) {
@@ -1281,7 +1315,11 @@ void apply_patches(const process_info &game) {
             process.c_str());
   }
 
-  if (failed)
+  if (failed && locked)
+    notify("This firmware locks the code of %s; applied %d patch(es), left out "
+           "%d line(s)",
+           game.tid.c_str(), applied, failed);
+  else if (failed)
     notify("Applied %d patch(es) to %s; %d line(s) failed", applied,
            game.tid.c_str(), failed);
   else

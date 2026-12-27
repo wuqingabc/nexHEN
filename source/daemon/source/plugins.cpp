@@ -78,16 +78,20 @@ static bool plugin_extension(const std::string &name) {
          extension == ".self";
 }
 
-static bool raw_elf(const std::string &path, bool module) {
+bool elf_plugin(const std::string &path) {
+  MappedFile image(path, 0);
+
+  return is_elf_header(image.data, image.size)
+             ? !elf_is_module(image.data, image.size)
+             : self_is_program(image.data, image.size);
+}
+
+static bool raw_module(const std::string &path) {
   MappedFile image(path, 0);
 
   return is_elf_header(image.data, image.size) &&
-         elf_is_module(image.data, image.size) == module;
+         elf_is_module(image.data, image.size);
 }
-
-static bool elf_plugin(const std::string &path) { return raw_elf(path, false); }
-
-static bool raw_module(const std::string &path) { return raw_elf(path, true); }
 
 static bool usable_plugin(const std::string &path) {
   struct stat st {};
@@ -216,9 +220,6 @@ static bool stage_plugin(const std::string &source, const std::string &target) {
 static constexpr const char *elf_failure =
     "The plugin could not be loaded; see daemon log";
 
-static std::mutex elf_mutex;
-static std::map<std::string, process_info> injected_elfs;
-
 #endif
 
 #ifdef __PROSPERO__
@@ -226,6 +227,9 @@ static std::map<std::string, process_info> injected_elfs;
 static constexpr const char *elf_failure = "The plugin could not be loaded";
 
 #endif
+
+static std::mutex elf_mutex;
+static std::map<std::string, process_info> injected_elfs;
 
 static std::string sandbox_view(const std::string &path) {
   static const char *const hosts[] = {"/user/data/", "/data/"};
@@ -243,7 +247,6 @@ static std::string system_view(const std::string &path) {
 
 static bool game_plugin_loaded(const process_info &process,
                                const std::string &path, bool elf) {
-#ifdef __ORBIS__
   if (elf) {
     std::lock_guard<std::mutex> lock(elf_mutex);
     const auto known = injected_elfs.find(path);
@@ -251,18 +254,33 @@ static bool game_plugin_loaded(const process_info &process,
     return known != injected_elfs.end() &&
            same_instance(known->second, process);
   }
-#endif
 
-  return !elf && (plugin_loaded(process.process_id, path.c_str()) ||
-                  plugin_loaded(process.process_id, spoof_path(path).c_str()));
+  return plugin_loaded(process.process_id, path.c_str()) ||
+         plugin_loaded(process.process_id, spoof_path(path).c_str());
 }
 
 static bool inject_game_elf(const process_info &process,
-                            const std::string &path) {
+                            const std::string &path, const GameRoom &room) {
   MappedFile image(path, 0);
+  std::vector<uint8_t> unwrapped;
+  const uint8_t *data = image.data;
+  size_t size = image.size;
 
-  if (!image.data ||
-      !inject_elf(process.process_id, image.data, image.size, false)) {
+  if (data && !is_elf_header(data, size)) {
+    if (!self_to_elf(data, size, unwrapped)) {
+      hen_log(ERROR,
+              "[Plugins] %s is an encrypted or damaged SELF; use a fake-signed "
+              "one or the plain ELF",
+              path.c_str());
+      return false;
+    }
+
+    data = unwrapped.data();
+    size = unwrapped.size();
+  }
+
+  if (!data ||
+      !inject_elf(process.process_id, data, size, false, nullptr, room)) {
     hen_log(ERROR, "[Plugins] ELF plugin %s was not injected into %s (PID %d)",
             path.c_str(), process.tid.c_str(), (int)process.process_id);
     return false;
@@ -271,13 +289,35 @@ static bool inject_game_elf(const process_info &process,
   hen_log(PASS, "[Plugins] ELF plugin %s injected into %s (PID %d)",
           path.c_str(), process.tid.c_str(), (int)process.process_id);
 
-#ifdef __ORBIS__
   std::lock_guard<std::mutex> lock(elf_mutex);
 
   injected_elfs[path] = process;
-#endif
 
   return true;
+}
+
+std::string plugin_detail::ready_plugin(const std::string &path) {
+  const std::string target = load_path(path, elf_plugin(path));
+
+  if (!stage_plugin(path, target))
+    return path;
+
+#ifdef __PROSPERO__
+  return sandbox_view(target);
+#else
+  return target;
+#endif
+}
+
+bool plugin_detail::start_elf_plugin(const process_info &game,
+                                     const std::string &input,
+                                     const GameRoom &room) {
+  std::string path;
+  bool elf = false;
+
+  return plugin_path(input, path, elf) && elf &&
+         (game_plugin_loaded(game, path, elf) ||
+          inject_game_elf(game, path, room));
 }
 
 static const char *plugin_error(PluginFailure failure, bool enabled) {
@@ -1187,7 +1227,7 @@ static bool switch_game_plugin(const process_info &process,
     }
 
     bool loaded = game_plugin_loaded(process, path, elf) ||
-                  inject_game_elf(process, path);
+                  inject_game_elf(process, path, game_room(process));
 
     message = loaded ? "1" : elf_failure;
 
@@ -1213,7 +1253,8 @@ static bool switch_game_plugin(const process_info &process,
     const std::string inside =
         system ? system_view(spoofed) : sandbox_view(spoofed);
     const PluginCall call =
-        load_plugin(process.process_id, inside.c_str(), plugin_load_timeout_ms);
+        load_plugin(process.process_id, inside.c_str(), plugin_load_timeout_ms,
+                    game_room(process));
 
     log_plugin_call("load", inside, process.process_id, call);
     message = call.done ? "1" : plugin_error(call.failure, true);
@@ -1238,7 +1279,9 @@ static bool switch_game_plugin(const process_info &process,
 
   const std::string loaded =
       plugin_loaded(process.process_id, path.c_str()) ? path : spoof_path(path);
-  const PluginCall call = unload_plugin(process.process_id, loaded.c_str());
+  const PluginCall call =
+      unload_plugin(process.process_id, loaded.c_str(), remote_timeout_ms,
+                    game_room(process));
 
   log_plugin_call("unload", path, process.process_id, call);
   message = call.done ? "0" : plugin_error(call.failure, false);
@@ -1931,8 +1974,10 @@ long module_call(bool load, pid_t pid, const char *path, uint32_t handle,
       call = load_system_module(pid, path);
     else
 #endif
-      call = load ? load_module(pid, path, plugin_load_timeout_ms)
-                  : unload_module(pid, handle);
+      call = load ? load_module(pid, path, plugin_load_timeout_ms,
+                                game_room(get_process(pid)))
+                  : unload_module(pid, handle, remote_timeout_ms,
+                                  game_room(get_process(pid)));
   }
 
   if (load)

@@ -102,6 +102,9 @@ void create_json_detour(MonoObject *inst, MonoObject *array, MonoString *id,
                         MonoString *actionId, MonoString *messageId,
                         MonoObject *subMenu, bool enable);
 
+inline MonoObject *(*CrashStatus_orig)(MonoObject *status) = nullptr;
+MonoObject *crash_status_detour(MonoObject *status);
+
 inline int (*OnPress_orig)(MonoObject *Instance, MonoObject *element,
                            MonoObject *e) = nullptr;
 int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e);

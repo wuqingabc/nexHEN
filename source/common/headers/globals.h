@@ -117,6 +117,7 @@ static inline void hen_tmp_prepare() {
 #define DAEMON_RESTART_MARKER SYS_TMP "daemon_restart"
 #define HEADSET_FILE SYS_TMP "nexhen-headset"
 #define THREAD_REGISTRY SYS_TMP "shellui.threads"
+#define EXTENDED_MEMORY_FILE SYS_TMP "extended_memory.txt"
 
 #define RNPS_DUMPER_FILE "rnps-dumper.elf"
 #define RNPS_DUMP_DIR "/data/rnps_dumps/"

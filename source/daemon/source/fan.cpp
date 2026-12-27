@@ -28,6 +28,7 @@ along with this program; see the file COPYING. If not, see
 #include "system.h"
 #include "system_includes.h"
 
+#include <mutex>
 #include <sys/ioctl.h>
 #include <time.h>
 
@@ -46,6 +47,8 @@ along with this program; see the file COPYING. If not, see
 #define FAN_POLL_SECONDS 2
 #define FAN_VERIFY_TRIES 10
 #define FAN_VERIFY_WAIT 50000
+
+static std::mutex fan_mutex;
 
 static bool valid_target(unsigned value) {
   return value >= FAN_TARGET_MIN && value <= FAN_TARGET_MAX;
@@ -82,6 +85,7 @@ static bool write_target(int fd, const uint8_t *current, unsigned target,
 
 static bool control(int requested, unsigned &target, unsigned &stock,
                     std::string &error) {
+  std::lock_guard<std::mutex> guard(fan_mutex);
   config_map settings = read_config();
 
   int fd = open("/dev/icc_fan", FAN_OPEN_FLAGS);

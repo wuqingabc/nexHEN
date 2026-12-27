@@ -54,3 +54,7 @@ struct SelfSegment {
 bool elf_is_module(const uint8_t *data, size_t size);
 
 bool elf_to_fself(const uint8_t *data, size_t size, std::vector<uint8_t> &self);
+
+bool self_is_program(const uint8_t *data, size_t size);
+
+bool self_to_elf(const uint8_t *data, size_t size, std::vector<uint8_t> &elf);

@@ -30,7 +30,7 @@ along with this program; see the file COPYING. If not, see
     <list id="id_config_cheats_source" title="Cheat Source" detail="Where cheat downloads come from">
       <list_item id="id_config_cheats_source_etahen" title="etaHEN"/>
       <list_item id="id_config_cheats_source_goldhen" title="GoldHEN"/>
-      <list_item id="id_config_cheats_source_onionhen" title="OnionHEN"/>
+      <list_item id="id_config_cheats_source_teekay87" title="TeeKay87"/>
       <list_item id="id_config_cheats_source_shadps4" title="shadPS4"/>
     </list>
   </setting_list>

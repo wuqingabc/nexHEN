@@ -76,7 +76,7 @@ Every build checks its prerequisites first. Anything missing or out of date is d
 | ftpsrv-nxg, klogsrv-nxg, websrv-nxg, shsrv-nxg, gdbsrv-nxg, rpcsrv | [ps-payload-dev](https://github.com/ps-payload-dev), built from source |
 | rnps-dumper (PS5) | [ps-payload-dev/rnps-dumper](https://github.com/ps-payload-dev/rnps-dumper), built from source |
 | binldr (PS4) | [ps-payload-dev](https://github.com/ps-payload-dev/binldr), built from source |
-| kstuff-ng (PS5) | Latest [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) release |
+| kstuff-ng (PS5) | Latest [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) release, both `kstuff.elf` and `kstuff-14xx.elf` |
 | TinyXML-2, XZ Embedded, MinHook, tiny-AES-c, zlib | Their upstream repos |
 | nlohmann/json | Its latest release |
 

@@ -25,26 +25,47 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 ### Both consoles
 
+#### Cheats & Patches
+
+- The **OnionHEN** cheat source is now called **TeeKay87**, after the author of the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection) it downloads from. It had the old name because onionHEN uses the same collection. ([#161](https://github.com/ItsJokerZz/nexHEN/issues/161))
+
 #### Cheats & Patches fixes
 
 - Cheats that use spare memory for their own code or values, such as many master codes, are no longer refused because that memory doesn't match the cheat file. The game's own code is still checked. ([#146](https://github.com/ItsJokerZz/nexHEN/issues/146))
 
+#### Payload fixes
+
+- Payloads such as BetterLAN are no longer closed right after starting when the console's temporary folder is full.
+- nexHEN makes that folder bigger on every start. On some boots it couldn't find the folder's size limit, so the folder stayed at 256 KB and filled up.
+
 #### Toolbox fixes
 
 - **Fan Target** now says why when the console doesn't take the new target, instead of quietly going back to the old one. ([#150](https://github.com/ItsJokerZz/nexHEN/issues/150))
+- The log says which setting was changed, not only its new value. ([#147](https://github.com/ItsJokerZz/nexHEN/issues/147))
 
 <br>
 
 ### PS5
 
+#### Firmware support
+
+- Updated the bundled [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to v1.06. It now comes as two files, one for 13.60 and below and one for 14.00 to 14.42. nexHEN has both and starts the right one for your firmware, so 14.xx no longer needs its own kstuff loaded first. A `kstuff.elf` in `/data/nexHEN/assets/services` is still used instead when there is one.
+
 #### Cheats & Patches fixes
 
 - Turning a cheat on or off no longer pauses the game or changes the protection of its code, which could freeze or crash games. The game is only paused when a cheat needs memory the game doesn't have yet. ([#152](https://github.com/ItsJokerZz/nexHEN/issues/152))
 - Patches are written the same way, so applying one no longer changes the protection of the game's code either.
-- On 14.00 and later the console can lock the code of PS5 games so nothing can read or change it. Cheats and patches for a locked game are now refused with a notification. Before, cheats said the game was still loading, and writing to locked code could crash the console. ([#152](https://github.com/ItsJokerZz/nexHEN/issues/152))
+- Turning on a patch for a PS5 game no longer attaches a debugger to the game while it starts. Some PS5 games stall or crash when that happens. ([#158](https://github.com/ItsJokerZz/nexHEN/issues/158))
+- On 14.00 and later the console can lock the code of PS5 games so nothing can read or change it. Cheats and patches that only change a locked game's data still work. The ones that change its code are refused with a notification, and the rest of a patch is still applied. Before, cheats said the game was still loading, and writing to locked code could crash the console. ([#152](https://github.com/ItsJokerZz/nexHEN/issues/152))
 - Turning on a cheat before the game has loaded that part of its code now says to try again in a moment.
 - Cheats that change a system library are refused, because every running app shares those files.
 - If a game doesn't start in Pro mode, patches that need Pro mode are left out and a notification says to start the game again. Applying them anyway could hang the game, such as Driveclub.
+- PS4 games with a patch turned on can output 4K or 1440p without PS4 Pro mode, on every firmware. Before, normal games were refused anything above 1080p, and Pro mode gives them a different graphics driver that most of them can't run with. Patches made for the normal PS4, such as shadPS4's 4K and 1440p output patches, work as they are. If `NeoRequires="pro"` was added to one by hand it can stay; only NEO Enabler's own patches start Pro mode now. Only 3840x2160 and 2560x1440 work this way; other sizes above 1080p, such as 1800p, still need a Pro mode patch. ([#140](https://github.com/ItsJokerZz/nexHEN/issues/140))
+
+#### Home screen fixes
+
+- On newer firmware, such as 14.23, the home screen could restart a few seconds after nexHEN loaded and come back without the nexHEN button or toolbox. One of nexHEN's hooks overwrote code that other threads were still using, which it no longer does. nexHEN also wrote its hooks when the console had not unlocked that memory for it, which is most likely while the home screen is still starting. It now tries again until the memory is unlocked, and leaves the hook out if it never is. ([#141](https://github.com/ItsJokerZz/nexHEN/issues/141), [#160](https://github.com/ItsJokerZz/nexHEN/issues/160))
+- When a renamed game crashes, the error screen shows its new name instead of the original one.
 
 #### Folder fixes
 
@@ -61,9 +82,13 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 
 #### Toolbox fixes
 
+- **Fan Target** and the **Game Overlay** colors save the value you pick. Before, the slider moved but went back to the old value when you left the page. ([#150](https://github.com/ItsJokerZz/nexHEN/issues/150), [#149](https://github.com/ItsJokerZz/nexHEN/issues/149))
+- A slider value that couldn't be saved is no longer treated as saved, so the next save tries it again. ([#172](https://github.com/ItsJokerZz/nexHEN/pull/172))
 - **Fan Target** is put back when the console goes back to its own 91 °C. Before, nexHEN took that for another app's choice and saved it over yours. **Reset Fan Target** now goes to 91 °C too, instead of 95 °C. ([#150](https://github.com/ItsJokerZz/nexHEN/issues/150))
 - The button prompts at the bottom of toolbox pages have the same dark background as the console's own.
 - Extra Memory for PS4 Games now reaches games that start quickly, such as Driveclub and Minecraft. It was added after the console had already set the game's memory, so patches that need it could crash the game. On 7.00 and up, the part that goes to flexible memory was also written to the wrong place. It also no longer asks for more memory than the console has left, which stopped games such as BO3 from starting.
+- Extra Memory for PS4 Games no longer misses a game opened just after nexHEN is loaded again or updates itself. nexHEN spent 4 to 6 seconds on every load finding where the console keeps that setting, and a game opened in that time got nothing. It now remembers the place until the console restarts, so only the first load after a restart has to search. If a game is still opened too early, the log says so.
+- Extra Memory for PS4 Games now also works when another app, such as VLC, is already open. Before, the game got nothing until that app was closed. If the game closes while the other app stays open, the memory is taken back, so it isn't added to the next app you open. On 1.xx, 2.xx and 14.xx nexHEN also looks for the game's memory in the right place, where a game got at most 3 GB.
 - Games are now marked as able to run at 120Hz in the system itself. Without that, the console could refuse 120Hz and nexHEN said the display does not support it, and plugins that ask for 120Hz themselves were refused too. ([#149](https://github.com/ItsJokerZz/nexHEN/issues/149))
 
 #### Plugins
@@ -73,15 +98,27 @@ Every release of nexHEN, newest first. Each version is split into changes for bo
 #### Plugin fixes
 
 - The log no longer warns about a plugin that is set for a different game.
+- Plain ELF plugins that are set to load automatically now do. Before, nexHEN tried to load them as modules, which failed, and they only worked when loaded by hand. ([#164](https://github.com/ItsJokerZz/nexHEN/pull/164))
+- ELF plugins that load automatically now start before the game does, like `.prx` plugins. The game also gets its own permissions back before it goes on, because the ones an ELF gives it could make the console refuse the game's own files and crash it.
+- Loading a plugin no longer stops a PS5 game with a debugger when the game leaves room to do without. After such a stop, some games showed blank pictures or stayed on a black screen, such as Grand Theft Auto VI on 14.40. ([#165](https://github.com/ItsJokerZz/nexHEN/issues/165))
+- Automatic plugins also start before the game when the console locks its code, on 14.00 and later.
+- Unsigned `.prx` and `.sprx` plugins are signed when they load automatically too. Before, nexHEN only signed them when you loaded them by hand.
+- Fake-signed `.self` plugins that hold a program are loaded like plain ELF plugins.
 
 #### Payload and service fixes
 
 - The FTP server and the RNPS dumper can decrypt system files on 14.40 and 14.42.
+- On 14.00 and later the FTP server no longer tries to decrypt the code of PS5 games, which could crash the console. The console locks that code, so the original encrypted file is sent instead. ([ps5-payload-dev/ftpsrv#40](https://github.com/ps5-payload-dev/ftpsrv/issues/40))
+- An FTP download that cannot be decrypted now fails with a message instead of leaving the FTP program waiting.
 - The GDB server uses the right startup address on 14.00 and later.
 
 <br>
 
 ### PS4
+
+#### Payloads
+
+- Payloads can use the kernel call GoldHEN provides (syscall 11) once nexHEN is loaded, to read and write kernel memory. Before, payloads that needed it could not find the kernel and failed. ([#162](https://github.com/ItsJokerZz/nexHEN/issues/162))
 
 #### Plugin fixes
 

@@ -644,6 +644,22 @@ int record_patch(pid_t pid, uintptr_t address, size_t length,
 
 bool has_hv_bypass = false;
 
+static bool protect_rwx(pid_t pid, uint64_t page, size_t size) {
+  for (int attempt = 0; attempt < 100; ++attempt) {
+    const int protection = kernel_get_vmem_protection(pid, page, size);
+
+    if (protection >= 0 && (protection & PROT_RWX) == PROT_RWX)
+      return true;
+
+    kernel_mprotect(pid, page, size, PROT_RWX);
+
+    if (attempt >= 20)
+      usleep(1000);
+  }
+
+  return false;
+}
+
 bool make_rwx(uint64_t addr, size_t length) {
   uint64_t page = addr & ~(PAGE_SIZE - 1);
   size_t size = ((addr + length - page + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1));
@@ -663,7 +679,7 @@ bool make_rwx(uint64_t addr, size_t length) {
     }
   }
 
-  if (kernel_mprotect(getpid(), page, size, PROT_RWX) == 0)
+  if (protect_rwx(getpid(), page, size))
     return true;
 
   return !has_hv_bypass && sceKernelMprotect((void *)page, size, PROT_RWX) == 0;
@@ -707,7 +723,8 @@ static inline size_t calc_hook_length(uint64_t address) {
   size_t size = 0;
 
   while (size < MIN_HOOK_LENGTH) {
-    make_rwx(address + size, 16);
+    if (!make_rwx(address + size, 16))
+      return 0;
 
     hde64s hs;
     uint32_t len = hde64_disasm((void *)(address + size), &hs);
@@ -725,6 +742,50 @@ static bool near(uint64_t from, uint64_t to, int64_t range = INT32_MAX) {
   int64_t distance = (int64_t)to - (int64_t)from;
 
   return distance >= -range && distance <= range;
+}
+
+static uint8_t *map_near(uint64_t address) {
+  const uint64_t base = address & ~(uint64_t)(PAGE_SIZE - 1);
+
+  for (uint64_t step = 1; step <= 512; step++)
+    for (int side = 0; side < 2; side++) {
+      uint64_t hint = side ? base + step * 0x100000 : base - step * 0x100000;
+      void *page = mmap((void *)hint, PAGE_SIZE, PROT_READ | PROT_WRITE,
+                        MAP_ANON | MAP_PRIVATE, -1, 0);
+
+      if (page == MAP_FAILED)
+        continue;
+
+      if (near(address, (uint64_t)page, 0x20000000) &&
+          make_rwx((uint64_t)page, PAGE_SIZE))
+        return (uint8_t *)page;
+
+      munmap(page, PAGE_SIZE);
+    }
+
+  return nullptr;
+}
+
+static constexpr size_t SYSCALL_HOOK_LENGTH = 7;
+
+static bool syscall_stub(uint64_t address, const uint8_t *code) {
+  static const uint8_t number[] = {0x48, 0xc7, 0xc0};
+  static const uint8_t call[] = {0x49, 0x89, 0xca, 0x0f, 0x05};
+
+  return !(address & 7) && !memcmp(code, number, sizeof(number)) &&
+         !memcmp(code + SYSCALL_HOOK_LENGTH, call, sizeof(call));
+}
+
+static void write_code(uint64_t address, const uint8_t *code, size_t length) {
+  if ((address & 7) || length > sizeof(uint64_t)) {
+    memcpy((void *)address, code, length);
+    return;
+  }
+
+  uint64_t word = __atomic_load_n((uint64_t *)address, __ATOMIC_ACQUIRE);
+
+  memcpy(&word, code, length);
+  __atomic_store_n((uint64_t *)address, word, __ATOMIC_SEQ_CST);
 }
 
 static size_t relocate_code(uint8_t *out, const uint8_t *code, size_t length,
@@ -859,7 +920,7 @@ void restore_hooks() {
         !make_rwx(hook.address, hook.hook_len))
       continue;
 
-    memcpy((void *)hook.address, hook.original_bytes, hook.hook_len);
+    write_code(hook.address, hook.original_bytes, hook.hook_len);
   }
 
   hen_log(INFO, "[HOOK] Restore pass done over %zu hook(s) recorded by pid %d",
@@ -894,13 +955,30 @@ void *detour_function(uint64_t address, void *destination) {
 
     if (!hook_len || hook_len > 32) {
       hen_log(WARN,
-              "[HOOK] 0x%lX has a prologue that cannot be decoded (length "
+              "[HOOK] 0x%lX has a prologue that cannot be read (length "
               "%zu), leaving it unhooked",
               (unsigned long)address, hook_len);
       return NULL;
     }
 
     memcpy(clean_bytes, (void *)address, hook_len);
+  }
+
+  uint8_t *relay = nullptr;
+
+  if (hook_len == SYSCALL_HOOK_LENGTH || syscall_stub(address, clean_bytes)) {
+    relay = map_near(address);
+
+    if (!relay) {
+      hen_log(WARN,
+              "[HOOK] No free memory near 0x%lX for its jump, leaving it "
+              "unhooked",
+              (unsigned long)address);
+      return NULL;
+    }
+
+    emit_entry_jump(relay, (uint64_t)destination);
+    hook_len = SYSCALL_HOOK_LENGTH;
   }
 
   size_t insn_len = 0;
@@ -930,23 +1008,7 @@ void *detour_function(uint64_t address, void *destination) {
     for (size_t i = 0; i < insn_len && i < 15; ++i)
       snprintf(insn + i * 3, 4, " %02x", clean_bytes[insn_off + i]);
 
-    const uint64_t base = address & ~(uint64_t)(PAGE_SIZE - 1);
-
-    for (uint64_t step = 1; step <= 512 && !trampoline; step++)
-      for (int side = 0; side < 2 && !trampoline; side++) {
-        uint64_t hint = side ? base + step * 0x100000 : base - step * 0x100000;
-        void *page = mmap((void *)hint, PAGE_SIZE, PROT_READ | PROT_WRITE,
-                          MAP_ANON | MAP_PRIVATE, -1, 0);
-
-        if (page == MAP_FAILED)
-          continue;
-
-        if (near(address, (uint64_t)page, 0x20000000) &&
-            make_rwx((uint64_t)page, PAGE_SIZE))
-          trampoline = (uint8_t *)page;
-        else
-          munmap(page, PAGE_SIZE);
-      }
+    trampoline = map_near(address);
 
     if (!trampoline ||
         !relocate_code(trampoline, clean_bytes, hook_len, address)) {
@@ -960,6 +1022,33 @@ void *detour_function(uint64_t address, void *destination) {
 
       return NULL;
     }
+  }
+
+  if (!trampoline) {
+    trampoline = (uint8_t *)malloc(hook_len + MIN_HOOK_LENGTH);
+
+    if (!trampoline)
+      return NULL;
+
+    if (!make_rwx((uint64_t)trampoline, hook_len + MIN_HOOK_LENGTH)) {
+      hen_log(WARN,
+              "[HOOK] The way back to 0x%lX cannot be made executable, "
+              "leaving it unhooked",
+              (unsigned long)address);
+      free(trampoline);
+      return NULL;
+    }
+
+    memcpy(trampoline, clean_bytes, hook_len);
+    write_jump((uint64_t)(trampoline + hook_len), address + hook_len);
+  }
+
+  if (!make_rwx(address, hook_len)) {
+    hen_log(WARN,
+            "[HOOK] 0x%lX cannot be made writable (hv_bypass=%d), leaving it "
+            "unhooked",
+            (unsigned long)address, has_hv_bypass);
+    return NULL;
   }
 
   if (!entry) {
@@ -987,27 +1076,18 @@ void *detour_function(uint64_t address, void *destination) {
     }
   }
 
-  if (!trampoline) {
-    trampoline = (uint8_t *)malloc(hook_len + MIN_HOOK_LENGTH);
-
-    if (!trampoline)
-      return NULL;
-
-    make_rwx((uint64_t)trampoline, hook_len + MIN_HOOK_LENGTH);
-    memcpy(trampoline, clean_bytes, hook_len);
-    write_jump((uint64_t)(trampoline + hook_len), address + hook_len);
-  }
-
-  if (!make_rwx(address, hook_len))
-    hen_log(WARN,
-            "[HOOK] mprotect failed at 0x%lX (hv_bypass=%d) - writing "
-            "anyway, the page is usually already writable",
-            (unsigned long)address, has_hv_bypass);
-
   uint8_t entry_jump[MIN_HOOK_LENGTH];
 
-  emit_entry_jump(entry_jump, (uint64_t)destination);
-  memcpy((void *)address, entry_jump, sizeof(entry_jump));
+  if (relay) {
+    const int32_t distance = (int32_t)((int64_t)relay - (int64_t)(address + 5));
+
+    entry_jump[0] = 0xe9;
+    memcpy(entry_jump + 1, &distance, sizeof(distance));
+    write_code(address, entry_jump, 5);
+  } else {
+    emit_entry_jump(entry_jump, (uint64_t)destination);
+    write_code(address, entry_jump, sizeof(entry_jump));
+  }
 
   return (void *)trampoline;
 }
@@ -1178,9 +1258,9 @@ static bool hook_entry(pid_t pid, intptr_t address, intptr_t destination) {
   emit_entry_jump(entry_jump, (uint64_t)destination);
 
   if (pid == getpid() ? !make_rwx((uint64_t)address, sizeof(entry_jump))
-                      : kernel_mprotect(pid,
-                                        address & ~(intptr_t)(PAGE_SIZE - 1),
-                                        2 * PAGE_SIZE, PROT_RWX) != 0) {
+                      : !protect_rwx(pid,
+                                     address & ~(intptr_t)(PAGE_SIZE - 1),
+                                     2 * PAGE_SIZE)) {
     hen_log(ERROR, "[Notify] read at 0x%lX cannot be made writable in pid %d",
             (unsigned long)address, (int)pid);
     return false;
@@ -1234,8 +1314,7 @@ intptr_t install_notify_stub(pid_t pid, bool hide) {
 
     ready = page != (intptr_t)MAP_FAILED && page != 0 &&
             (local ? make_rwx((uint64_t)page, NOTIFY_STUB_SIZE)
-                   : kernel_mprotect(pid, page, NOTIFY_STUB_SIZE, PROT_RWX) ==
-                         0);
+                   : protect_rwx(pid, page, NOTIFY_STUB_SIZE));
 
     if (!ready)
       hen_log(ERROR, "[Notify] No executable page for the read stub in pid %d",

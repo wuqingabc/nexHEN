@@ -76,7 +76,7 @@ CLEAN_EXTRA  := $(PAYLOAD)
 
 else
 
-ASSET_FILES  := daemon.elf shellui.elf elfldr-ps5.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf rpcsrv.elf gdbsrv.elf rnps-dumper.elf kstuff-ng.elf
+ASSET_FILES  := daemon.elf shellui.elf elfldr-ps5.elf ftpsrv.elf klogsrv.elf websrv.elf shsrv.elf rpcsrv.elf gdbsrv.elf rnps-dumper.elf kstuff-ng.elf kstuff-ng-14xx.elf
 IMAGE_FILES  := logo_sicon.png
 BLOB_OBJCOPY := objcopy
 
@@ -241,7 +241,7 @@ STAMPS       := $(ELFS:$(ASSETS)/%=$(OBJ)/stamps/%.stripped)
 
 all: $(NEXHEN_ELF)
 
-$(ASSETS)/elfldr-ps5.elf $(ASSETS)/ftpsrv.elf $(ASSETS)/klogsrv.elf $(ASSETS)/websrv.elf $(ASSETS)/shsrv.elf $(ASSETS)/rpcsrv.elf $(ASSETS)/gdbsrv.elf $(ASSETS)/rnps-dumper.elf $(ASSETS)/kstuff-ng.elf &:
+$(ASSETS)/elfldr-ps5.elf $(ASSETS)/ftpsrv.elf $(ASSETS)/klogsrv.elf $(ASSETS)/websrv.elf $(ASSETS)/shsrv.elf $(ASSETS)/rpcsrv.elf $(ASSETS)/gdbsrv.elf $(ASSETS)/rnps-dumper.elf $(ASSETS)/kstuff-ng.elf $(ASSETS)/kstuff-ng-14xx.elf &:
 	bash ../../tools/prerequisites.sh ps5
 
 strip-elves: $(STAMPS)

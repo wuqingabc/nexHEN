@@ -54,7 +54,7 @@ The ★ nexHEN Toolbox lives in the system Settings and the quick menu. On PS4 t
   - **Download Cheats**: shown while a game is running; the latest cheats for that game, saved in a folder for the Cheat Source, such as `/data/nexHEN/cheats/GoldHEN`. Cheats already in any other `cheats` folder, such as `/data/GoldHEN/cheats`, are read too
   - **Download All Cheats**: shown when no game is running; every cheat there is
   - While cheats, patches or an update download, their row shows a progress bar with how much has been downloaded, the speed and the percentage
-  - **Cheat Source**: etaHEN, GoldHEN, OnionHEN (the HEN Cheats Collection) or [shadPS4](https://github.com/shadps4-emu/ps4_cheats). The PS4 skips PS5 titles; the PS5 gets cheats for both consoles
+  - **Cheat Source**: etaHEN, GoldHEN, [TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection) or [shadPS4](https://github.com/shadps4-emu/ps4_cheats). The PS4 skips PS5 titles; the PS5 gets cheats for both consoles
 - **Configuration**: [Services](#services), [Game Overlay](#game-overlay), [System](#system), [Date and Time](#date-and-time), [Controller Shortcuts](#controller-shortcuts)
 - **Debug Settings**: the console's own debug settings, behind a one-time warning, with a **nexHEN** section at the top
 - **Update nexHEN**: asks **NIGHTLY** or **RELEASE**, remembers the choice in **Nightly Builds**, then downloads `nexHEN-PS4.elf` or `nexHEN-PS5.elf` from the latest nightly build (through [nightly.link](https://nightly.link)) or the latest GitHub release and loads it only when its version and build are newer than the running one (needs the ELF Loader on)

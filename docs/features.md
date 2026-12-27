@@ -49,7 +49,7 @@ nexHEN speaks the same language as the HENs you already use, so your tools keep 
 - The Discord RPC server uses etaHEN's protocol, so the same PC client works, now for PS4 games too.
 - `plugins.ini` keeps the familiar `[DEFAULT]`, title ID and `?autoload` layout, and GoldHEN-style plugins get their `plugin_load` and `plugin_unload` calls.
 - Plugins built with the GoldHEN SDK can use its calls (syscall 500) for log messages, jailbreak, game info, game memory and loading modules. **PS5**: this covers the plugins nexHEN loads.
-- Cheats come from your pick of etaHEN's, GoldHEN's or OnionHEN's cheat repositories.
+- Cheats come from your pick of etaHEN's, GoldHEN's, TeeKay87's or shadPS4's cheat repositories.
 - Game patches use the same XML files as GoldHEN and ps-patch-system, and the older JSON and YML patch files still work.
 - Payloads, plugins and packages you already have from another HEN are found where they are, such as `/data/GoldHEN/plugins` or `/data/etaHEN/payloads` ([where nexHEN looks](configuration.md#where-nexhen-looks-for-files)).
 
@@ -68,7 +68,7 @@ nexHEN speaks the same language as the HENs you already use, so your tools keep 
 - Title IDs on each game tile.
 - Console Info Overlay on the home screen: model, serial number, operation mode and more.
 - A game's options menu gains **★ Cheats & Patches**, **★ Rename**, **★ Delete Update** and **Go to Game Hub**.
-- Rename any game. **PS5**: the new name shows on the home screen, in the game's hub, the Game Library, folders and the game's Information page. **PS4**: it shows on the home screen, in the Library, the game's Information page and the toolbox.
+- Rename any game. **PS5**: the new name shows on the home screen, in the game's hub, the Game Library, folders, the game's Information page and the error screen after a crash. **PS4**: it shows on the home screen, in the Library, the game's Information page and the toolbox.
 - Play time for every game, in the first row of its Information page. That page also shows the installed version, update included. **PS4**: its size is the size of the installed files.
 - **PS5**: home folders. Use **Add to New Folder** or **Add to Existing Folder** from a game's options, then **Edit**, **Rename** or **Delete Folder** from the folder's own options. Uninstalled games leave their folder by themselves.
 - **PS5**: a **Folder Default** sort in the library, and library search on firmware without a native one, keeping the stock sort and filter.
@@ -95,6 +95,7 @@ nexHEN speaks the same language as the HENs you already use, so your tools keep 
 - Game patches are applied before any plugin loads when the game starts and stay applied in that game until it closes. Turning a patch off stops it being applied the next time the game starts; it does not undo it in the running game. Turn them on for any installed game from its options menu, and download the latest patches from the toolbox.
 - **PS5 on 14.00 and later**: the console can lock the code of PS5 games. Cheats and patches for a locked game are refused with a notification.
 - **PS5**: NEO Enabler patches, which run PS4 games above 1080p. nexHEN starts a game in PS4 Pro mode by itself when one of its patches needs it.
+- **PS5**: 4K or 1440p output for PS4 games with a patch turned on, without PS4 Pro mode, for patches made for the normal PS4 such as shadPS4's.
 
 ## Package installer
 
@@ -118,7 +119,7 @@ Turn each one on or off in **Configuration > Services**; defaults are in [config
 | Debug Server ([gdbsrv-nxg](https://github.com/ps-payload-dev/gdbsrv-nxg)) | 2159 |
 | Discord RPC Server ([rpcsrv](https://github.com/ps-payload-dev/rpcsrv)) | 8000 |
 
-**PS5**: kstuff-ng is bundled and loaded with nexHEN. To use another kstuff build, put it at `/data/nexHEN/assets/services/kstuff.elf`.
+**PS5**: kstuff-ng is bundled and loaded with nexHEN. It has one build for 13.60 and below and one for 14.00 to 14.42, and nexHEN picks the right one for your firmware. To use another kstuff build, put it at `/data/nexHEN/assets/services/kstuff.elf`.
 
 > [!IMPORTANT]
 > Each service is its own project. Report a problem with a service in that service's repository, linked above, unless you are sure nexHEN causes it; those go to the [nexHEN issues](https://github.com/ItsJokerZz/nexHEN/issues/new/choose). Never report them to John Törnblom or the ps4-payload-dev and ps5-payload-dev projects.
