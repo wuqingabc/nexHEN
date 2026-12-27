@@ -918,20 +918,6 @@ int launch_by_uri(const char *uri) {
   int user_result = sceUserServiceGetForegroundUser(&params.user_id);
 
   if (user_result) {
-    // 用户服务可能尚未初始化(开机/越狱瞬间),先初始化再取前台用户
-    // (与 ludora.cpp/rest.cpp/pkg_install.cpp 同范式)。否则用 user -1 导航
-    // 会「假成功但不生效」,shellui 注入因 Mono UI 未就绪而卡住。
-    user_service_params init{0x100};
-    int rc = sceUserServiceInitialize(&init);
-
-    if (rc < 0 && (uint32_t)rc != 0x80960003)
-      hen_log(DEBUG, "[LaunchUri] sceUserServiceInitialize failed: %s",
-              sce_error(rc).c_str());
-
-    user_result = sceUserServiceGetForegroundUser(&params.user_id);
-  }
-
-  if (user_result) {
     params.user_id = -1;
     hen_log(WARN,
             "[LaunchUri] No foreground user (result %s); launching with user "

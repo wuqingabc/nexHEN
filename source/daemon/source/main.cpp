@@ -179,15 +179,8 @@ static void *shellui_thread(void *) {
     if (!active) {
       std::vector<uint8_t> elf;
 
-      if (first_injection) {
+      if (first_injection)
         arm_disc_pass();
-
-        // 越狱多在浏览器里触发,SceShellUI 此时显示的是浏览器而非 HOME,
-        // 其 Mono UI(app.exe / PUI.dll)尚未加载,直接注入 shellui.elf 会卡在
-        // install_mono_hooks 的 Mono 调用上,拖慢第一次 ShellUI 确认。
-        // 先把 SceShellUI 导航回 HOME 再注入(对齐 PS5 行为)。
-        launch_by_uri("pshomeui:navigateToHome?bootCondition=psButton");
-      }
 
       first_injection = false;
       worker_set_options(shellui_options());

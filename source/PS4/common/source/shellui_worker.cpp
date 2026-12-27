@@ -1056,7 +1056,7 @@ done:
     log_pid = pid;
     log_context = memory;
 
-    for (int i = 0; i < 100; ++i) {
+    for (int i = 0; i < 50; ++i) {
       drain_logs();
 
       int unreadable = read_shell(pid, memory, &context, sizeof(context));
