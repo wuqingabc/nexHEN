@@ -59,7 +59,36 @@ preamble = r'''
 #include "nasflow_background_scope.hpp"
 #include "nasflow_background_download.hpp"
 #include "nasflow_download_toolbox.hpp"
-constexpr int INFO = 0;
+#include <fcntl.h>
+#include <unistd.h>
+#include <cerrno>
+enum { INFO = 0, WARN = 1 };
+bool block_mapping=false, readonly_panel=false, reject_flags=false, fail_payload=false;
+bool partial_read=false, interrupt_issue=false;
+int panel_open(const char *file, int flags) {
+    if (readonly_panel && (flags & O_ACCMODE) != O_RDONLY) { errno=EACCES; return -1; }
+    if (reject_flags && (flags & O_CLOEXEC)) { errno=EINVAL; return -1; }
+    return open(file, flags);
+}
+void *panel_map(void *a,size_t n,int prot,int flags,int fd,off_t off) {
+    if (block_mapping) { errno=ENODEV; return MAP_FAILED; }
+    return mmap(a,n,prot,flags,fd,off);
+}
+ssize_t panel_write(int fd,const void *buf,size_t n,off_t off) {
+    if (fail_payload && off==48) { errno=EIO; return -1; }
+    if (interrupt_issue && off==24) {
+        uint64_t zero=0;
+        assert(pwrite(fd,&zero,sizeof(zero),0)==sizeof(zero));
+    }
+    return pwrite(fd,buf,n,off);
+}
+ssize_t panel_read(int fd,void *buf,size_t n,off_t off) {
+    return pread(fd,buf,partial_read?n-1:n,off);
+}
+#define open panel_open
+#define mmap panel_map
+#define pwrite panel_write
+#define pread panel_read
 void hen_log(int, const char *, ...) {}
 void notify(const char *, ...) {}
 const char *tr(const char *text) { return text; }
@@ -138,9 +167,11 @@ bool widget_append_child(MonoObject *, MonoObject *) { return true; }
 void set_text(MonoObject *, const char *) {}
 '''
 driver = r'''
-int main() {
+int main(int argc, char **argv) {
     using namespace nf_bg::toolbox;
     (void)nf_bg::hud_path;
+    assert(argc==2);
+    assert(!mkdir(argv[1],0700) && !chdir(argv[1]));
     assert(!mkdir("download-service", 0700));
     assert(ludora_download_policy().mode < 0);
     auto *w = nf_bg::open_panel();
@@ -159,6 +190,43 @@ int main() {
     assert(objects[2].x == kMargin && objects[2].y == kScreenHeight-kMargin-40);
     update_download_hud(nullptr);
     assert(!download_hud_panel && !download_hud_label && !download_hud_root);
+    // The game overlay must work with read-only access and without file mappings.
+    readonly_panel=true;
+    block_mapping=true;
+    update_download_hud(root);
+    assert(download_hud_root==1 && download_hud_text=="Download progress 45% · 2.0 MB/s");
+    assert(ludora_download_action("id_ludora_dl_mode_full",""));
+    assert(!w->request && !g_pending.request);
+    // Progress values captured on the console. Use a fresh local monotonic timestamp.
+    w->hud_settings=0xf0006400u;
+    w->hud_done=6472333387ULL; w->hud_total=88531940212ULL; w->hud_bps=6241267;
+    update_download_hud(root);
+    assert(download_hud_text=="Download progress 7.3% · 6.2 MB/s");
+    assert(!ludora_download_hud().hidden && ludora_download_hud().preset()==3);
+    w->heartbeat=now_ms()-6000;
+    update_download_hud(root);
+    assert(!download_hud_root);
+    publish();
+    readonly_panel=false;
+    reject_flags=true;
+    partial_read=true;
+    assert(ludora_download_status().empty());
+    partial_read=false;
+    assert(!chmod(nf_bg::panel_path,0644));
+    assert(ludora_download_status().empty());
+    assert(!chmod(nf_bg::panel_path,0600));
+    assert(ludora_download_status()=="Download progress 45% · 2.0 MB/s");
+    fail_payload=true;
+    assert(ludora_download_action("id_ludora_dl_mode_full",""));
+    assert(!w->request && !g_pending.request);
+    fail_payload=false;
+    interrupt_issue=true;
+    assert(ludora_download_action("id_ludora_dl_mode_full",""));
+    assert(!w->request && !g_pending.request);
+    interrupt_issue=false;
+    publish();
+    block_mapping=std::string(argv[1])=="plain";
+    update_download_hud(nullptr);
     auto transfer = ludora_download_transfer();
     assert(transfer.action == LudoraTransferAction::Pause);
     auto ack = [&](Request req) {
@@ -311,14 +379,30 @@ int main() {
         assert(!other->result && saved == 25698);
     }
     assert(!munmap(other, sizeof(*other)) && !munmap(w, sizeof(*w)));
+    assert(!rename(nf_bg::panel_path,"original"));
+    assert(!symlink("../original",nf_bg::panel_path));
+    assert(ludora_download_policy().mode<0);
+    assert(!unlink(nf_bg::panel_path) && !rename("original",nf_bg::panel_path));
     assert(!truncate(nf_bg::panel_path, 64));
-    assert(!open_controls());
+    assert(ludora_download_policy().mode < 0);
 }
 '''
 with tempfile.TemporaryDirectory() as directory:
     code = preamble + helpers[helpers.index("struct LudoraDownloadPolicy"):helpers.index("#ifdef __ORBIS__", helpers.index("struct LudoraDownloadPolicy"))]
     code += download[download.index("#include <cerrno>"):].replace('"/data/ludora/', '"./')
+    code += "\n#undef open\n#undef mmap\n#undef pwrite\n#undef pread\n"
     code += fixture
+    if "static bool select_speed(" in service:
+        code += r"""
+constexpr char speed_path[] = "speed-v1";
+bool write_record(const char *path, const std::string &data) {
+    FILE *f = fopen(path, "w");
+    if (!f) return false;
+    const bool written = fwrite(data.data(), 1, data.size(), f) == data.size();
+    return fclose(f) == 0 && written;
+}
+"""
+        code += service[service.index("static bool select_speed("):service.index("static void load_speed(")]
     code += service[service.index("static Json execute("):service.index("static bool scope_transition(")]
     entry = service[service.index("constexpr char panel_path"):service.index("static void *panel_loop(void *) {")]
     code += entry.replace("mono_ms()", "test_ms()") + '}\n'
@@ -328,5 +412,6 @@ with tempfile.TemporaryDirectory() as directory:
     test.write_text(code + driver)
     subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wno-deprecated-literal-operator", "-fsanitize=address,undefined",
                     "-I", str(app / "include"), str(test), "-o", "panel"], cwd=directory, check=True)
-    subprocess.run(["./panel"], cwd=directory, check=True)
+    for strategy in ("mapped", "plain"):
+        subprocess.run(["./panel",strategy],cwd=directory,check=True)
 print("PS4 download panel integration passed")

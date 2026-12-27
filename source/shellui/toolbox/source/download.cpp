@@ -34,6 +34,7 @@ along with this program; see the file COPYING. If not, see
 #include <cerrno>
 #include <charconv>
 #include <cstddef>
+#include <cstring>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -127,24 +128,54 @@ bool fresh(uint64_t stamp, uint64_t age_ms) {
   return stamp && now >= stamp && now - stamp <= age_ms;
 }
 
-ld_bg_controls *open_controls(size_t *mapping_size = nullptr) {
 #ifdef __ORBIS__
-  int fd = open(kControlFile, O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+static_assert(sizeof(ld_bg_controls_with_stages) == 120);
+static_assert(offsetof(ld_bg_controls, request) == 32 && offsetof(ld_bg_controls, command) == 48);
+
+// Avoid per-frame log traffic when the service is stopped or still starting.
+void panel_error(const char *step, int error, uint64_t stamp = 0) {
+  // Keep a mapping fallback notice from suppressing the following write error.
+  static const char *last_step;
+  static uint64_t next_log;
+  const auto now = now_ms();
+  if (__atomic_exchange_n(&last_step, step, __ATOMIC_RELAXED) != step)
+    __atomic_store_n(&next_log, 0, __ATOMIC_RELAXED);
+  auto next = __atomic_load_n(&next_log, __ATOMIC_RELAXED);
+  if (now < next || !__atomic_compare_exchange_n(&next_log, &next, now + 10000,
+                                                 false, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+    return;
+  hen_log(WARN, "[Ludora Download] Panel %s failed (errno %d, now=%llu, stamp=%llu)",
+          step, error, (unsigned long long)now, (unsigned long long)stamp);
+}
+
+// Read the same descriptor twice. Reject a partial frame, a changing request
+// or a concurrent progress update. Never keep a snapshot across UI polls.
+bool read_panel(int fd, ld_bg_controls_with_stages &out) {
+  ld_bg_controls_with_stages check{};
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    for (auto *frame : {&out, &check}) {
+      const auto bytes = pread(fd, frame, sizeof(*frame), 0);
+      if (bytes != sizeof(*frame)) {
+        panel_error("read", bytes < 0 ? errno : EIO);
+        return false;
+      }
+    }
+    if (!(out.progress.hud.hud_progress_seq & 1) && !memcmp(&out, &check, sizeof(out)))
+      return true;
+  }
+  panel_error("unstable snapshot", EAGAIN);
+  return false;
+}
 #else
+ld_bg_controls *open_controls(size_t *mapping_size = nullptr) {
   int fd = shm_open(kControlShm, O_RDWR, 0600);
-#endif
   if (fd < 0)
     return nullptr;
 
   struct stat st;
   void *v = MAP_FAILED;
   size_t size = sizeof(ld_bg_controls);
-#ifdef __ORBIS__
-  if (!fstat(fd, &st) && S_ISREG(st.st_mode) && !(st.st_mode & 0077) &&
-      st.st_size == (off_t)sizeof(ld_bg_controls_with_stages)) {
-#else
   if (!fstat(fd, &st) && st.st_size >= (off_t)size) {
-#endif
     if (mapping_size) {
       if (st.st_size >= (off_t)sizeof(ld_bg_controls_with_stages))
         size = sizeof(ld_bg_controls_with_stages);
@@ -160,6 +191,100 @@ ld_bg_controls *open_controls(size_t *mapping_size = nullptr) {
     *mapping_size = size;
   return v == MAP_FAILED ? nullptr : static_cast<ld_bg_controls *>(v);
 }
+
+#endif
+
+// Keep the descriptor for the lifetime of one operation. A daemon restart
+// replaces the inode, so a pending write can never reach its successor.
+struct PanelAccess {
+  ld_bg_controls *data = nullptr;
+  size_t size = 0;
+#ifdef __ORBIS__
+  int fd = -1;
+  ld_bg_controls_with_stages copy{};
+#endif
+  PanelAccess(const PanelAccess &) = delete;
+  PanelAccess &operator=(const PanelAccess &) = delete;
+  explicit PanelAccess(bool writing = false) {
+#ifdef __ORBIS__
+    const int flags = (writing ? O_RDWR : O_RDONLY) | O_NOFOLLOW | O_NONBLOCK;
+    fd = open(kControlFile, flags | O_CLOEXEC);
+    if (fd < 0 && errno == EINVAL) {
+      fd = open(kControlFile, flags);
+      if (fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+        panel_error("close-on-exec", errno);
+        return;
+      }
+    }
+    if (fd < 0) {
+      panel_error(writing ? "open-write" : "open-read", errno);
+      return;
+    }
+    struct stat st{};
+    if (fstat(fd, &st)) {
+      panel_error("stat", errno);
+      return;
+    }
+    if (!S_ISREG(st.st_mode) || (st.st_mode & 0077) || st.st_size != (off_t)sizeof(copy)) {
+      panel_error("type/permissions/size", EINVAL);
+      return;
+    }
+    size = sizeof(copy);
+    if (writing) {
+      void *v = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+      if (v != MAP_FAILED) {
+        data = static_cast<ld_bg_controls *>(v);
+        return;
+      }
+      panel_error("map (using file I/O)", errno);
+    }
+    if (read_panel(fd, copy)) data = &copy.progress.hud.base;
+#else
+    (void)writing;
+    data = open_controls(&size);
+#endif
+  }
+  ~PanelAccess() {
+#ifdef __ORBIS__
+    if (fd >= 0) close(fd);
+    if (data == &copy.progress.hud.base) return;
+#endif
+    if (data) munmap(data, size);
+  }
+
+  bool publish() {
+#ifdef __ORBIS__
+    if (data != &copy.progress.hud.base) return true;
+    // send_command prepared a private copy. Write only the three client
+    // fields and publish the serial last. Never copy service-owned bytes back.
+    const auto put = [&](off_t offset, const auto &field) {
+      const auto n = pwrite(fd, &field, sizeof(field), offset);
+      if (n == sizeof(field)) return true;
+      panel_error("write", n < 0 ? errno : EIO);
+      return false;
+    };
+    ld_bg_controls_with_stages current{};
+    const auto valid = [&] {
+      if (!read_panel(fd, current)) return false;
+      const auto &live = current.progress.hud.base;
+      return live.request == live.reply && live.request + 1 == data->request &&
+             live.heartbeat >= data->heartbeat && fresh(live.heartbeat, 5000) &&
+             fresh(data->issued, 2000) &&
+             ((data->command != BG_PAUSE && data->command != BG_RESUME) ||
+              (live.action == data->command && live.target == data->expected));
+    };
+    if (!valid() || !put(offsetof(ld_bg_controls, expected), data->expected) ||
+        !put(offsetof(ld_bg_controls, command), data->command) ||
+        !put(offsetof(ld_bg_controls, issued), data->issued) || !valid())
+      return false;
+    const auto &live = current.progress.hud.base;
+    return live.command == data->command && live.issued == data->issued &&
+           live.expected == data->expected && put(offsetof(ld_bg_controls, request), data->request);
+#else
+    return true;
+#endif
+  }
+};
 
 unsigned read_owner_hud_settings(ld_bg_controls *c, size_t size) {
   if (size < sizeof(ld_bg_controls_with_hud))
@@ -198,9 +323,17 @@ bool send_command(ld_bg_controls *c, int cmd, uint64_t target, uint64_t now) {
   return true;
 }
 
-bool queue_command(ld_bg_controls *c, int cmd, uint64_t argument) {
+bool queue_command(PanelAccess &panel, int cmd, uint64_t argument) {
+  auto *c = panel.data;
   const uint64_t now = now_ms();
-  if (!send_command(c, cmd, argument, now))
+  if (!send_command(c, cmd, argument, now)) {
+#ifdef __ORBIS__
+    const auto beat = __atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE);
+    panel_error(fresh(beat, 5000) ? "busy or changed task" : "command heartbeat", 0, beat);
+#endif
+    return false;
+  }
+  if (!panel.publish())
     return false;
   uint64_t timeout = 2300;
 #ifdef __ORBIS__
@@ -302,14 +435,20 @@ std::string format_progress(uint64_t done, uint64_t total, uint64_t bps,
 
 // A service with the progress extension is authoritative, including idle state.
 bool read_service_progress(std::string &text) {
-  size_t size = 0;
-  ld_bg_controls *c = open_controls(&size);
+  PanelAccess panel;
+  const size_t size = panel.size;
+  ld_bg_controls *c = panel.data;
   if (!c)
     return false;
   const unsigned settings = read_owner_hud_settings(c, size);
   const bool available = size >= sizeof(ld_bg_controls_with_progress) &&
                          (settings & kHudProgressSupported) &&
                          fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000);
+#ifdef __ORBIS__
+  if (!available)
+    panel_error((settings & kHudProgressSupported) ? "HUD heartbeat" : "HUD unavailable",
+                0, c->heartbeat);
+#endif
   bool coherent = false;
   if (available) {
     auto *ext = reinterpret_cast<ld_bg_controls_with_progress *>(c);
@@ -335,10 +474,13 @@ bool read_service_progress(std::string &text) {
       coherent = true;
       if (fresh(at, 5000))
         text = format_progress(done, total, bps, stage, volume, volumes);
+#ifdef __ORBIS__
+      else if (at)
+        panel_error("HUD progress timestamp", 0, at);
+#endif
       break;
     }
   }
-  munmap(c, size);
   // Only a consistent snapshot can say the task is idle. A concurrent write
   // can still fall back to a fresh file without reviving a paused download.
   return coherent;
@@ -497,17 +639,16 @@ bool change_hud_position(const std::string &id, const std::string &value) {
     return false;
   }
 
-  size_t size = 0;
-  if (ld_bg_controls *c = open_controls(&size)) {
+  PanelAccess panel(true);
+  if (ld_bg_controls *c = panel.data) {
+    const size_t size = panel.size;
     if (read_owner_hud_settings(c, size) & kHudSettingsValid) {
       if (ludora_download_command_pending())
         notify("%s", tr("Wait for the download service to apply the previous command"));
-      else if (!queue_command(c, command, argument))
+      else if (!queue_command(panel, command, argument))
         notify("%s", tr("Could not save download overlay settings"));
-      munmap(c, size);
       return true;
     }
-    munmap(c, size);
   }
 
 #ifdef __ORBIS__
@@ -525,7 +666,8 @@ bool change_hud_position(const std::string &id, const std::string &value) {
 } // namespace
 
 LudoraDownloadPolicy ludora_download_policy() {
-  ld_bg_controls *c = open_controls();
+  PanelAccess panel;
+  ld_bg_controls *c = panel.data;
   if (!c)
     return {};
 
@@ -536,14 +678,14 @@ LudoraDownloadPolicy ludora_download_policy() {
     if (mode >= BG_AUTO && mode < BG_MODE_COUNT && cap >= 0)
       policy = {mode, cap};
   }
-  munmap(c, sizeof(*c));
   return policy;
 }
 
 // Include mode so a policy change in Ludora supersedes an old menu draft.
 static int applied_policy() {
-  size_t size = 0;
-  ld_bg_controls *c = open_controls(&size);
+  PanelAccess panel;
+  const size_t size = panel.size;
+  ld_bg_controls *c = panel.data;
   if (!c)
     return -1;
   int result = -1;
@@ -553,7 +695,6 @@ static int applied_policy() {
     if ((settings & kDurationSupported) && mode >= BG_AUTO && mode < BG_MODE_COUNT)
       result = (mode << 2) | ((settings >> 17) & 3);
   }
-  munmap(c, size);
   return result;
 }
 
@@ -565,7 +706,8 @@ int ludora_download_duration() {
 }
 
 LudoraDownloadTransfer ludora_download_transfer() {
-  ld_bg_controls *c = open_controls();
+  PanelAccess panel;
+  ld_bg_controls *c = panel.data;
   if (!c)
     return {};
 
@@ -574,7 +716,6 @@ LudoraDownloadTransfer ludora_download_transfer() {
   const bool valid = target &&
                      target == __atomic_load_n(&c->target, __ATOMIC_ACQUIRE) &&
                      fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000);
-  munmap(c, sizeof(*c));
 
   if (valid && action == BG_PAUSE)
     return {LudoraTransferAction::Pause, target};
@@ -633,15 +774,14 @@ bool ludora_download_action(const std::string &id, const std::string &value) {
     command = timed_command(mode, ludora_download_duration());
 
   bool sent = false;
-  if (ld_bg_controls *c = open_controls()) {
+  PanelAccess panel(true);
+  if (ld_bg_controls *c = panel.data) {
     if (target && (target != __atomic_load_n(&c->target, __ATOMIC_ACQUIRE) ||
                    command != __atomic_load_n(&c->action, __ATOMIC_ACQUIRE))) {
-      munmap(c, sizeof(*c));
       notify("%s", tr("The download task changed. Select it again."));
       return true;
     }
-    sent = queue_command(c, command, target);
-    munmap(c, sizeof(*c));
+    sent = queue_command(panel, command, target);
   }
   if (!sent)
     notify("%s", tr("Could not send the download command"));
@@ -659,7 +799,8 @@ bool ludora_download_command_pending() {
   g_pending.next_poll = now + 100;
   int result = -1;
   int cap = 0;
-  if (ld_bg_controls *c = open_controls()) {
+  PanelAccess panel;
+  if (ld_bg_controls *c = panel.data) {
 #ifdef __ORBIS__
     if (!fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000) ||
         __atomic_load_n(&c->request, __ATOMIC_ACQUIRE) != g_pending.request)
@@ -670,7 +811,6 @@ bool ludora_download_command_pending() {
       result = __atomic_load_n(&c->result, __ATOMIC_ACQUIRE);
       cap = __atomic_load_n(&c->cap, __ATOMIC_ACQUIRE);
     }
-    munmap(c, sizeof(*c));
   }
   if (result < 0 && now < g_pending.expires)
     return true;
@@ -727,12 +867,12 @@ int LudoraDownloadHud::preset() const {
 
 LudoraDownloadHud ludora_download_hud() {
   LudoraDownloadHud hud;
-  size_t size = 0;
-  if (ld_bg_controls *c = open_controls(&size)) {
+  PanelAccess panel;
+  if (ld_bg_controls *c = panel.data) {
+    const size_t size = panel.size;
     unsigned settings = 0;
     if (fresh(__atomic_load_n(&c->heartbeat, __ATOMIC_ACQUIRE), 5000))
       settings = read_owner_hud_settings(c, size);
-    munmap(c, size);
     const int x = settings & 0xff;
     const int y = (settings >> 8) & 0xff;
     if ((settings & kHudSettingsValid) && x <= 100 && y <= 100)
