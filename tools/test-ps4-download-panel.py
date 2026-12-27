@@ -402,7 +402,16 @@ bool write_record(const char *path, const std::string &data) {
     return fclose(f) == 0 && written;
 }
 """
-        code += service[service.index("static bool select_speed("):service.index("static void load_speed(")]
+        code += service[service.index("static bool select_speed("):service.index("static Json execute(")]
+        driver = driver.replace("assert(!policy.temporary && !ludora_download_duration());", r"""
+        assert(!policy.temporary && !ludora_download_duration());
+        ludora_download_action("id_ludora_dl_mode_full", "");
+        session.tick(*other);
+        completed(true);
+        policy = Policy{};
+        load_speed(test_ms(), time(nullptr));
+        assert(policy.mode == Mode::full && !policy.temporary);
+        """)
     code += service[service.index("static Json execute("):service.index("static bool scope_transition(")]
     entry = service[service.index("constexpr char panel_path"):service.index("static void *panel_loop(void *) {")]
     code += entry.replace("mono_ms()", "test_ms()") + '}\n'
