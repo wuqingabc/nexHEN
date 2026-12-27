@@ -49,6 +49,7 @@ namespace {
 // is stable across UI versions (the frame channel is version-isolated).
 #ifdef __ORBIS__
 constexpr const char *kControlFile = "/data/ludora/download-service/ps4-panel-v1.ctl";
+constexpr const char *kUserControlFile = "/user/data/ludora/download-service/ps4-panel-v1.ctl";
 #else
 constexpr const char *kControlShm = "/ldps5bg248ctl";
 constexpr const char *kHudFile = "/data/ludora/ps5/background-hud.json";
@@ -148,6 +149,18 @@ void panel_error(const char *step, int error, uint64_t stamp = 0) {
           step, error, (unsigned long long)now, (unsigned long long)stamp);
 }
 
+int open_panel_file(const char *path, int flags, int &retry_error) {
+  retry_error = 0;
+  int fd = open(path, flags | O_CLOEXEC);
+  if (fd >= 0 || (errno != EINVAL && errno != ENOENT))
+    return fd;
+  // An open error alone doesn't tell us whether the name is missing.
+  // Check the same name without the optional flag before changing paths.
+  // O_NOFOLLOW, O_NONBLOCK and the access mode stay unchanged.
+  retry_error = errno;
+  return open(path, flags);
+}
+
 // Read the same descriptor twice. Reject a partial frame, a changing request
 // or a concurrent progress update. Never keep a snapshot across UI polls.
 bool read_panel(int fd, ld_bg_controls_with_stages &out) {
@@ -208,16 +221,21 @@ struct PanelAccess {
   explicit PanelAccess(bool writing = false) {
 #ifdef __ORBIS__
     const int flags = (writing ? O_RDWR : O_RDONLY) | O_NOFOLLOW | O_NONBLOCK;
-    fd = open(kControlFile, flags | O_CLOEXEC);
-    if (fd < 0 && errno == EINVAL) {
-      fd = open(kControlFile, flags);
-      if (fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
-        panel_error("close-on-exec", errno);
-        return;
-      }
-    }
+    // The same daemon-owned file also has a user-data name on PS4. Resolve
+    // it anew on each poll, only when the short name is missing. Never retry
+    // permission errors, invalid files or a command that has begun writing.
+    int retry_error = 0;
+    fd = open_panel_file(kControlFile, flags, retry_error);
+    const bool user_data = fd < 0 && errno == ENOENT;
+    if (user_data)
+      fd = open_panel_file(kUserControlFile, flags, retry_error);
     if (fd < 0) {
-      panel_error(writing ? "open-write" : "open-read", errno);
+      panel_error(user_data ? (writing ? "user-data open-write" : "user-data open-read")
+                            : (writing ? "open-write" : "open-read"), errno);
+      return;
+    }
+    if (retry_error && fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+      panel_error("close-on-exec", errno);
       return;
     }
     struct stat st{};
@@ -230,6 +248,11 @@ struct PanelAccess {
       return;
     }
     size = sizeof(copy);
+    static unsigned reported;
+    const unsigned bit = 1u << ((retry_error ? 4 : 0) | (user_data ? 2 : 0) | (writing ? 1 : 0));
+    if (!(__atomic_fetch_or(&reported, bit, __ATOMIC_RELAXED) & bit))
+      hen_log(INFO, "[Ludora Download] Panel validated (%s, %s, retry errno %d)",
+              user_data ? "user-data" : "data", writing ? "read-write" : "read", retry_error);
     if (writing) {
       void *v = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
       if (v != MAP_FAILED) {

@@ -72,7 +72,9 @@ PS4 后台下载版也可从「设置 → 下载 → 下载速度与浮层」进
 
 需要配套使用 ludora-ps4 主分支的 0143 补丁，构建时启用 `NF_PS4_BACKGROUND_DOWNLOAD`。下载、校验、解压、BGFT 安装和订单处理均由 Itemzflow 原有队列执行。面板只查询状态并发送有限的控制命令。
 
-- daemon 取得服务锁后创建 `/data/ludora/download-service/ps4-panel-v1.ctl`，权限为 0600。两端通过 `MAP_SHARED` 映射同一文件。重启时 daemon 原子替换文件，旧映射不再生效。浮层坐标与开关独立保存在同目录的 `hud` 文件。
+- daemon 取得服务锁后创建 `/data/ludora/download-service/ps4-panel-v1.ctl`，权限为 0600。重启时 daemon 原子替换文件，旧映射不再生效。浮层坐标与开关独立保存在同目录的 `hud` 文件。
+- PS4 浮层、Share 菜单和回执轮询共用文件打开逻辑。打开返回 `EINVAL` 或 `ENOENT` 时，在原路径保留访问模式、禁止跟随符号链接和非阻塞标志，改用 `fcntl` 设置 `FD_CLOEXEC`。重试仍返回 `ENOENT` 时才尝试同一文件的 `/user/data/ludora/download-service/ps4-panel-v1.ctl` 路径。只读时比对两次快照，写入优先用共享映射，无法映射时按字段写入，最后发布请求号。权限错误、符号链接、异常文件和已开始的写入均不切换路径。
+- 真机排查时，`Panel validated` 仅表示文件通过基本校验。记录中的 `data` 或 `user-data` 指明打开成功的路径，`retry errno` 为该路径第一次打开时的错误码，0 表示无需重试。还需确认 `Attached to the game overlay`、开关对应的 `Service saved settings`、调速对应的 `Service applied request`，并在游戏中观察进度持续变化。FTP 能读取文件不能证明菜单进程能读取文件。
 - 当前台用户与任务归属一致、已加载且处于工作态时，daemon 每 200 毫秒更新心跳。PS4 菜单每 500 毫秒刷新行内容和控件选值。心跳超过 5 秒即停止显示旧任务。另按采样时间清除过期速率。
 - 只公开进度、阶段、分卷号、速度、策略、浮层设置和临时任务标识。任务标识由 daemon 私下关联到本地任务、订单和商品。PS4 服务不公开订单号、标题、URL、令牌或路径。
 - 传输优先于本地处理，同类按创建顺序选择。暂停与继续复用原有命令。继续前异步检查现有策略，等待时继续发布进度。需要输入家长 PIN 时请在鲁哆啦内继续。

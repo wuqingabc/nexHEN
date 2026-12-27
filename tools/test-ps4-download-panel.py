@@ -63,12 +63,22 @@ preamble = r'''
 #include <unistd.h>
 #include <cerrno>
 enum { INFO = 0, WARN = 1 };
-bool block_mapping=false, readonly_panel=false, reject_flags=false, fail_payload=false;
+bool block_mapping=false, readonly_panel=false, fail_payload=false;
 bool partial_read=false, interrupt_issue=false;
+int primary_error=0, user_data_opens=0, flag_error=0;
 int panel_open(const char *file, int flags) {
+    // Keep the two PS4 names distinct, then resolve both to the fixture's
+    // single daemon-owned file. Never open an absolute console path on host.
+    assert((flags & O_NOFOLLOW) && (flags & O_NONBLOCK) && !(flags & (O_CREAT | O_TRUNC)));
+    if (!strcmp(file, "/data/ludora/download-service/ps4-panel-v1.ctl")) {
+        if (primary_error) { errno=primary_error; return -1; }
+    } else {
+        assert(!strcmp(file, "/user/data/ludora/download-service/ps4-panel-v1.ctl"));
+        ++user_data_opens;
+    }
     if (readonly_panel && (flags & O_ACCMODE) != O_RDONLY) { errno=EACCES; return -1; }
-    if (reject_flags && (flags & O_CLOEXEC)) { errno=EINVAL; return -1; }
-    return open(file, flags);
+    if (flag_error && (flags & O_CLOEXEC)) { errno=flag_error; return -1; }
+    return open("./download-service/ps4-panel-v1.ctl", flags);
 }
 void *panel_map(void *a,size_t n,int prot,int flags,int fd,off_t off) {
     if (block_mapping) { errno=ENODEV; return MAP_FAILED; }
@@ -90,7 +100,8 @@ ssize_t panel_read(int fd,void *buf,size_t n,off_t off) {
 #define pwrite panel_write
 #define pread panel_read
 void hen_log(int, const char *, ...) {}
-void notify(const char *, ...) {}
+unsigned notifications = 0;
+void notify(const char *, ...) { ++notifications; }
 const char *tr(const char *text) { return text; }
 #define __ORBIS__ 1
 #define NF_DIR "."
@@ -208,7 +219,7 @@ int main(int argc, char **argv) {
     assert(!download_hud_root);
     publish();
     readonly_panel=false;
-    reject_flags=true;
+    flag_error=EINVAL;
     partial_read=true;
     assert(ludora_download_status().empty());
     partial_read=false;
@@ -291,8 +302,11 @@ int main(int argc, char **argv) {
     w->heartbeat = 0;
     assert(ludora_download_policy().mode < 0 && ludora_download_status().empty());
     publish();
+    primary_error = ENOENT;
+    assert(ludora_download_status() == "Installing 45%");
     auto *other = nf_bg::open_panel();
     assert(other && ludora_download_policy().mode < 0);
+    primary_error = 0;
     {
         using namespace nf_bg;
         PanelSession session(instance.load());
@@ -310,6 +324,69 @@ int main(int argc, char **argv) {
             g_pending.next_poll = 0;
             assert(!ludora_download_command_pending());
         };
+        // Build 15: the dashboard saw ENOENT for both reads and writes
+        // while the daemon kept publishing valid game progress.
+        user_data_opens = 0;
+        primary_error = EACCES;
+        assert(ludora_download_status().empty());
+        assert(ludora_download_action("id_ludora_dl_mode_full", ""));
+        assert(!other->request && !g_pending.request && !user_data_opens);
+        primary_error = ENOENT;
+        update_download_hud(root);
+        assert(download_hud_root && download_hud_text == "Download progress 45% · 2.0 MB/s");
+        assert(!rename(panel_path, "offline"));
+        update_download_hud(root);
+        assert(!download_hud_root);
+        assert(ludora_download_action("id_ludora_dl_hud","1"));
+        assert(ludora_download_action("id_ludora_dl_mode_full",""));
+        assert(!other->request && !g_pending.request);
+        assert(!rename("offline", panel_path));
+        readonly_panel = true;
+        update_download_hud(root);
+        assert(download_hud_root && ludora_download_policy().mode >= 0);
+        assert(ludora_download_action("id_ludora_dl_hud","0"));
+        assert(!other->request && !g_pending.request);
+        readonly_panel = false;
+        assert(!chmod(panel_path,0644));
+        assert(ludora_download_status().empty());
+        assert(!chmod(panel_path,0600));
+        auto exercise_share = [&] {
+            const auto before_commands = notifications;
+            for (const auto *value : {"0","1"}) {
+                assert(ludora_download_action("id_ludora_dl_hud",value));
+                assert(other->request != other->reply && other->command == (*value == '1' ? Show : Hide));
+                session.tick(*other);
+                completed(true);
+                update_download_hud(root);
+                assert(bool(download_hud_root) == (*value == '1'));
+            }
+            auto change_mode = [&](const char *id, int mode) {
+                assert(ludora_download_action(id,""));
+                assert(other->request != other->reply && other->command == mode);
+                session.tick(*other);
+                completed(true);
+                assert(ludora_download_policy().mode == mode);
+            };
+            change_mode("id_ludora_dl_mode_balanced", BG_BALANCED);
+            change_mode("id_ludora_dl_mode_full", BG_FULL);
+            assert(notifications == before_commands);
+        };
+        exercise_share();
+        assert(user_data_opens);
+        primary_error = 0;
+        user_data_opens = 0;
+        // Distinguish a missing path from an open-flag error reported as
+        // ENOENT on both names. Use the original file for read and write.
+        flag_error = ENOENT;
+        {
+            PanelAccess access;
+            assert(access.data && fcntl(access.fd, F_GETFD) == FD_CLOEXEC);
+        }
+        update_download_hud(root);
+        assert(download_hud_root && download_hud_text == "Download progress 45% · 2.0 MB/s");
+        exercise_share();
+        flag_error = 0;
+        assert(ludora_download_policy().mode == BG_FULL && !user_data_opens);
         send("id_ludora_dl_pause_");
         completed(true);
         assert(pauses == 1);
@@ -381,6 +458,9 @@ int main(int argc, char **argv) {
     assert(!munmap(other, sizeof(*other)) && !munmap(w, sizeof(*w)));
     assert(!rename(nf_bg::panel_path,"original"));
     assert(!symlink("../original",nf_bg::panel_path));
+    user_data_opens = 0;
+    assert(ludora_download_policy().mode<0 && !user_data_opens);
+    primary_error = ENOENT;
     assert(ludora_download_policy().mode<0);
     assert(!unlink(nf_bg::panel_path) && !rename("original",nf_bg::panel_path));
     assert(!truncate(nf_bg::panel_path, 64));
@@ -389,7 +469,7 @@ int main(int argc, char **argv) {
 '''
 with tempfile.TemporaryDirectory() as directory:
     code = preamble + helpers[helpers.index("struct LudoraDownloadPolicy"):helpers.index("#ifdef __ORBIS__", helpers.index("struct LudoraDownloadPolicy"))]
-    code += download[download.index("#include <cerrno>"):].replace('"/data/ludora/', '"./')
+    code += download[download.index("#include <cerrno>"):]
     code += "\n#undef open\n#undef mmap\n#undef pwrite\n#undef pread\n"
     code += fixture
     if "static bool select_speed(" in service:
